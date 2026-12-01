@@ -1,8 +1,11 @@
-# Junkyard Tycoon: Design (Phase 1 rebuild)
+# Junkyard Tycoon: Design (Phase 1 + Phase 2)
+
+**Live:** https://bfhappyboy-stack.github.io/ (repo `bfhappyboy-stack/bfhappyboy-stack.github.io`, branch `main`).
 
 > The pre-rebuild design (4 zones, prestige, Certificate Shop, Collection Book) is still in git history on `main`
 > (commit `2170c50`). The user finished it once and found it became trivially fast on repeat runs, so the game was
-> rebuilt around a finite, climbing junkyard. Only the **first 3 areas** ship now; later areas are roadmap only.
+> rebuilt around a finite, climbing junkyard. **Phase 1 (areas 1–3) and Phase 2 (The Summit, area 4)** ship now;
+> Phase 3 is roadmap only.
 
 ## Story
 The Department of Waste Enforcement has found Ridgeback Junkyard in breach of the Clean Land Act. You must
@@ -34,6 +37,28 @@ Behind the Ridge is a closed "Phase 2: The Summit, coming soon" gate with a junk
 
 Total junk value (raw, before crafting/markup, incl. barrel bounties): Foothills ≈ $1.6K (211 pieces), Slopes ≈ $7.1K (259), Ridge ≈ $29.4K (367).
 
+## Phase 2: The Summit (area 4, y 10, 58×54 m)
+- Opens after **Phase 1 is certified**. The ramp from the Ridge is blocked by a **🏗️ Fallen Crane** (🚜 digger,
+  55 s), then a **$2,500 permit**. Allowance $4/s.
+- Contents: solar panels, air-con units, server racks, steel beams, electric motors, transformers, copper, laptops,
+  batteries; 14 mounds, 12 litter patches, **16 📦 shipping containers** (🧲, 34 s → server, air-con, motor,
+  transformer), **18 🏗️ steel beam stacks** (🧲, 18 s → 2 beams + scrap), 6 wrecks, 8 bales, 10 toxic barrels.
+  Finds: 🏆 Gold Trophy ($5K, container), 🔐 Old Safe ($8K, container), ☄️ Meteorite ($12K, mound).
+  Raw value ≈ $70K over 402 pieces.
+- **🧲 Crane Magnet**: $12,000 × 2.0ⁿ, max 6, ×1.3 per level, needs the Summit permit. Lifts containers and beam
+  stacks (magnet-crane vehicle animation) and pulls **metal** junk of any weight within 2.4 m + 0.4 m/level.
+- New items map onto existing stations: solar → Glass Kiln, air-con/server → Repair Bench, beam/motor/transformer → Metal Forge.
+- **Phase 2 ends** at Summit 90% + the **$120,000 Summit Bond** (Permits tab). A closed "Phase 3: Beyond the
+  Summit" gate sits at the far end. The conveyor gets 11 more segments ($700 × 1.16ⁿ) up the Summit.
+- Pacing (bot): Summit opens at ~69–71 min, Phase 2 certified at 103–119 min (`shift-notes/pace-n2-final-{a,b}.txt`).
+  Bond sizing: the Summit pays roughly $300K+ in total with crafting and shop markup; the bond must stay well
+  below that, because nothing respawns (a $200K bond stranded the bot on the allowance for 80 min).
+
+## Old-save players
+The pre-rebuild game saved under `junkyard-save-v1`. It is never modified. On first boot of the new game, if that
+key exists, a one-off **💌 welcome letter** (after the enforcement notice) explains the rebuild, says the old save
+is kept on the device, and pays a **$150 veteran's grant** (`legacySeen`, `vetGift`).
+
 ## Yard objects
 | Object | Tool | Base work | Yields |
 |---|---|---|---|
@@ -57,6 +82,7 @@ The vacuum also pulls light (weight 1) loose junk into your pack within 2.55 m +
 | 🌀 Junk Vacuum | $1,000 | 1.9 | 8 | suction ×1.3 per level, bigger pull radius |
 | 🚜 Mini Digger | $2,000 | 1.9 | 6 | ×1.35 per level |
 | ☣️ Hazmat Suit | $8,000 | 2.2 | 4 | ×1.4 per level |
+| 🧲 Crane Magnet | $12,000 | 2.0 | 6 | ×1.3 per level; lifts containers/beams, pulls metal junk (Summit permit needed) |
 
 ## Conveyor & stations
 - The belt runs north from the depot (z 19.7) along x = 0. Each **segment** moves the hopper 5 m further in:
@@ -119,14 +145,18 @@ the right Upgrades tab). World labels on gates, blockers, unbuilt station pads a
 points to the hopper when your pack is full; a yellow arrow points to the nearest workable junk when it's far.
 
 ## Saves
-`localStorage['junkyard-yard-v1']`, version 1: cash, tools, shop/staff/stations, belt segments and speed, open
+`localStorage['junkyard-yard-v1']`, version 2 (v2 adds the 4th area to every per-area array, `phase2Done`,
+`vetGift`, `stats.lifted`; v1 migrates by padding). Fields: cash, tools, shop/staff/stations, belt segments and speed, open
 areas, cleared blockers, cleared object ids per area, yields picked, loose items on the ground, pack, shop stock,
 items on the belt and in stations, letters seen, stats, position. The pre-rebuild save (`junkyard-save-v1`) is
 left untouched.
 
-## Roadmap (not built yet)
-- **Phase 2: The Summit** (y 10) and beyond: new junk (industrial, e-waste), a crane / magnet tool, belt
-  branches, a second shop floor, more staff types (sorter, driver), and a council inspector who visits.
+## Roadmap (not built yet) — what's next
+- **Phase 3: Beyond the Summit** (y 14+): the next tier behind the closed gate. Ideas: a scrap-train / cable-car
+  tool, belt branches, a second shop floor, more staff types (sorter, driver), and a council inspector who visits.
+- **Station chains** (bench output → forge for premium goods) and a Summit-tier station (e.g. ⚗️ precious-metal
+  refinery for servers/laptops), so the late game has more crafting decisions.
+- **Customer types** with wish lists (collectors pay extra for finds, builders want scrap art).
 - Station chains (bench output → forge for premium goods), customer types with wish lists.
 - Sound pass, haptics, achievements, cloud save.
 
@@ -136,3 +166,10 @@ left untouched.
   and `/junkyard-tycoon/`.
 - `node tools/pace2.mjs [speed] [maxMin]`: headless autoplay pacing sim (`?autoplay=1&speed=60&norender=1`).
 - `node tools/v2-shots.mjs`: screenshot tour into `screenshots-review/p1-*.png`.
+- `node tools/summit-test.mjs [port|url]`: 23 Phase 2 / veteran / migration checks, screenshots `n2-*.png`.
+- `node tools/live-check.mjs <url> <shot>`: boot smoke test (console errors, HTTP ≥ 400) + screenshot.
+
+## Publishing (no gh auth; GitHub connector only)
+The connector pushes text files only, at most 4 per commit. To avoid a half-updated live site, new code goes into
+a **new versioned folder** (`game2/` now; next breaking deploy: `game3/`), pushed first, then `index.html`,
+`sw.js` and the manifest in the last commit. Bump the SW cache name each deploy. Icons are inlined as data URIs.
