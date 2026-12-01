@@ -17,47 +17,39 @@
 </head>
 <body>
 <canvas id="game"></canvas>
+<div id="labels"></div>
 <div id="floats"></div>
-<div id="gates"></div>
+<div id="work"><div id="workFill"></div><span id="workIc">🖐️</span></div>
 <div id="joy"><div id="knob"></div></div>
 
 <div id="hud">
   <div class="row">
     <div class="pill cash"><span id="cash">$0</span></div>
-    <div class="pill packp">🎒 <span id="pack">0/8</span><div class="bar"><div id="packBar"></div></div></div>
-    <button id="bookBtn" class="round sm" aria-label="Collection Book">📖</button>
+    <div class="pill packp">🎒 <span id="pack">0/1</span><div class="bar"><div id="packBar"></div></div></div>
     <button id="muteBtn" class="round sm" aria-label="Sound">🔊</button>
   </div>
-  <div class="row2"><div class="zone"><span id="zoneName">Sunny Landfill · Lv 1</span><div class="bar thin"><div id="zoneBar"></div></div><span id="rate"></span></div><button id="certs" class="certs"></button></div>
-  <button id="goal" class="goal"><span id="goalIc" class="gi">🎯</span><span class="gm"><span id="goalTx" class="gtx"></span><span class="gline"><span class="bar thin"><span id="goalBar"></span></span><span id="goalPr" class="gpr"></span></span></span><span id="goalRw" class="grw"></span></button>
+  <div class="row2"><div class="zone"><span id="areaName">The Foothills</span><div class="bar thin"><div id="areaBar"></div></div><span id="allow" class="allow"></span></div><button id="shopChip" class="certs"></button></div>
+  <button id="goal" class="goal"><span id="goalIc" class="gi">🎯</span><span class="gm"><span id="goalTx" class="gtx"></span><span class="gline"><span class="bar thin"><span id="goalBar"></span></span><span id="goalPr" class="gpr"></span></span></span></button>
 </div>
 
-<div id="hint"></div>
 <div id="toast"></div>
 
 <div id="bottom">
-  <button id="clearBtn" class="round big"><span>💥</span><div id="clearRing"></div><b id="clearTxt"></b></button>
-  <button id="storeBtn">🛒 Store<i id="storeBadge"></i></button>
+  <button id="storeBtn">🛒 Upgrades<i id="storeBadge"></i></button>
 </div>
 
 <div id="store">
   <div class="sheet">
-    <div class="shead"><div class="ttl">🛒 Junk Shop <span id="storeCash">$0</span></div><button id="storeClose" class="round sm">✕</button></div>
-    <div class="tabs"><button class="tab on" data-tab="tools">🧰 Tools</button><button class="tab" data-tab="helpers">🤖 Bots</button><button class="tab" data-tab="zones">🗺️ Zones</button><button class="tab" data-tab="prestige">♻️ Recycle</button></div>
+    <div class="shead"><div class="ttl">🛒 Upgrades <span id="storeCash">$0</span></div><button id="storeClose" class="round sm">✕</button></div>
+    <div class="tabs"><button class="tab on" data-tab="tools">🧰 Tools</button><button class="tab" data-tab="belt">🛤️ Conveyor</button><button class="tab" data-tab="shop">🏪 Shop</button><button class="tab" data-tab="permits">🏛️ Permits</button></div>
     <div id="storeList" class="scroll"></div>
   </div>
 </div>
 
-<div id="book">
-  <div class="sheet">
-    <div class="shead"><div class="ttl">📖 Collection Book</div><button id="bookClose" class="round sm">✕</button></div>
-    <div id="bookList" class="scroll"></div>
-  </div>
-</div>
-
-<div id="modal"><div class="mbox"><div class="mttl"></div><div class="mbody"></div><div class="mbtns"></div></div></div>
+<div id="modal"><div class="mbox"><div class="mttl"></div><div class="mbody scroll"></div><div class="mbtns"></div></div></div>
+<div id="loading"><div>♻️ Junkyard Tycoon</div><small>Loading the yard…</small></div>
 
 <noscript>This game needs JavaScript.</noscript>
-<script type="module" src="./src/main.js"></script>
+<script type="module" src="./game/main.js"></script>
 </body>
 </html>
