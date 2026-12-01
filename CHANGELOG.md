@@ -1,5 +1,29 @@
 # Changelog: Junkyard Tycoon
 
+## 2026-12-01 (late night): no cash permits — walls are the gate
+
+A player reached the next stage with no money after picking the area clean, and could not move on.
+Cash fees to enter the next area are gone.
+
+### Changed
+- **No cash permits.** The $600 Slopes, $2,000 Ridge and $2,500 Summit permits are removed. Breaking the
+  wall opens the next terrace for free. The $25K Phase 1 bond and $120K Summit bond are optional honours
+  and no longer lock the next area.
+- **Walls are hard, not impossible.** The Trash Wall, Wreck Pile-up and Fallen Crane can be dug by hand
+  (about 3, 7 and 9 minutes). The right tool is many times faster (28 s / 40 s / 55 s at level 1), and
+  higher tool levels are faster still.
+- **Walls spill junk** when they come down, so a broke player who already cleared the loose rubbish can
+  still earn and walk up.
+- **Pack HUD:** carrying one heavy item over capacity (you can always carry one thing) no longer reads
+  as e.g. 5/1. It shows 5/5 and a full bar.
+- The store's 🗺️ Yard tab lists area progress and optional bonds; there is no buy-a-permit button.
+- Save **v3**: refunds already-paid permit fees once, and opens the next area immediately if its wall
+  was already cleared. Progress is kept. A letter explains the refund.
+
+### Tests
+- `tools/gate-test.mjs`: 26 checks, including a scripted $0 / area-cleared / unpaid-permit save, at
+  390×844, with no console errors. Passes at `/` and `/junkyard-tycoon/`.
+
 ## 2026-12-01 (night): Phase 2 — The Summit, veteran welcome letter, home-screen icons
 
 ### Added

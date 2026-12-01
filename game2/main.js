@@ -580,9 +580,15 @@ function distTo(o) {
 }
 function workRate(o) { // fraction of the job per second
   if (o.kind === 'item') return 1 / ((0.35 + 0.22 * ITEMS[o.type].w) * tval('gloves'));
-  const d = defOf(o); return tval(d.tool) / d.work;
+  const d = defOf(o), L = tool(d.tool);
+  if (o.kind === 'blocker') {
+    // Right tool (and higher levels) is many times faster; bare hands are slow but always possible.
+    if (L) return T[d.tool].value(L) / d.work;
+    return 1 / ((d.handWork || 240) * tval('gloves'));
+  }
+  return L ? T[d.tool].value(L) / d.work : 0;
 }
-const workable = o => (o.kind === 'item' ? canCarry(o.type) && !o.claim && !o.pop : tool(needTool(o)) > 0);
+const workable = o => (o.kind === 'item' ? canCarry(o.type) && !o.claim && !o.pop : o.kind === 'blocker' || tool(needTool(o)) > 0);
 let target = null, lastHinted = null, hintT = 0, fullHinted = false, workAnim = 0;
 const TOOL_ICON = { shovel: '🪏', vacuum: '🌀', digger: '🚜', hazmat: '☣️', magnet: '🧲' };
 function nearbyTargets() {
@@ -617,6 +623,9 @@ function updateWork(dt) {
     hintT = 2.5; lastHinted = blocked;
     if (blocked.kind === 'item') {
       if (!fullHinted) { ui.toast('🎒 Pack full! Drop it at the ♻️ hopper'); sfx.full(); fullHinted = true; }
+    } else if (blocked.kind === 'blocker') {
+      const t = needTool(blocked), d = defOf(blocked);
+      if (!tool(t)) ui.toast(`${d.emoji} ${d.name}: tough by hand. A ${TOOL_ICON[t]} <b>${T[t].name}</b> is much faster.`);
     } else {
       const t = needTool(blocked), d = defOf(blocked);
       ui.toast(`${d.emoji} ${d.name}: needs the ${TOOL_ICON[t]} <b>${T[t].name}</b> (🛒 Tools)`);
@@ -635,7 +644,19 @@ function finishWork(o) {
   if (o.kind === 'blocker') {
     state.blockers[o.k] = true; o.mesh.visible = false;
     burst(0, o.mesh.position.y + 1, o.z, 40, [0x6c757d, 0xffd60a, 0xe63946, 0xffffff], 7);
-    sfx.levelup(); ui.toast(`💥 ${OBJECTS[o.type].name} cleared! ${state.areas[o.k] ? '' : 'Now get the permit to go up.'}`, 3000);
+    const ys = OBJECTS[o.type].yields || [];
+    ys.forEach((t, i) => {
+      let x = (i % 2 ? 1 : -1) * (1.2 + (i % 5) * 0.55), z = o.z + 2.2 + (i % 3) * 0.7;
+      for (let tries = 0; tries < 14; tries++) {
+        const a = (i / Math.max(1, ys.length)) * 6.28 + tries * 0.7, r = 1.6 + Math.random() * 1.4;
+        const tx = Math.max(-RAMP_HALF + 0.8, Math.min(RAMP_HALF - 0.8, 0)) + Math.cos(a) * r;
+        const tz = o.z + 2.0 + Math.abs(Math.sin(a)) * r;
+        if (walkable(tx, tz) || areaAt(tz) === o.k - 1) { x = tx; z = tz; break; }
+      }
+      const l = spawnLoose(t, x, z, Math.max(0, o.k - 1), { pop: true, from: [0, o.z] });
+    });
+    openArea(o.k);
+    sfx.levelup(); ui.toast(`💥 ${OBJECTS[o.type].name} cleared! The way to ${AREAS[o.k].name} is open.`, 3200);
     save(); return;
   }
   removeObj(o);
@@ -908,27 +929,33 @@ function updateHands(dt) {
 }
 
 // ---------------------------------------------------------------- purchases
-const LOCKED_STATIONS = { bench: 1, forge: 1 }; // need The Slopes permit
-function toolLock(id) { const k = T[id].needArea; return k && !state.areas[k] ? `Needs the ${AREAS[k].name} permit` : ''; }
-function stationLock(id) { const k = LOCKED_STATIONS[id]; return k && !state.areas[k] ? `Needs the ${AREAS[k].name} permit` : ''; }
+const LOCKED_STATIONS = { bench: 1, forge: 1 }; // need The Slopes open (Trash Wall down)
+function toolLock(id) { const k = T[id].needArea; return k && !state.areas[k] ? `Reach ${AREAS[k].name} first` : ''; }
+function stationLock(id) { const k = LOCKED_STATIONS[id]; return k && !state.areas[k] ? `Open ${AREAS[k].name} first` : ''; }
 function segInfo() {
   let k = 0; while (k < AREAS.length && state.segs[k] >= SEG_MAX[k]) k++;
   const total = segTotal(), dist = -beltEnd();
   if (k >= AREAS.length) return { done: true, ok: false, total, dist, why: `The conveyor reaches the top of ${AREAS[LAST].name}`, cost: 0, areaName: '' };
   let why = '';
-  if (k > 0 && !state.areas[k]) why = `Needs the ${AREAS[k].name} permit`;
+  if (k > 0 && !state.areas[k]) why = `Open ${AREAS[k].name} first (break the ${OBJECTS[AREAS[k].blocker].name})`;
   else if (k > 0 && !state.blockers[k]) why = `Clear the ${OBJECTS[AREAS[k].blocker].name} first`;
   return { k, ok: !why, why, total, dist, cost: Math.ceil(BELT.segBase[k] * Math.pow(BELT.segGrowth, state.segs[k])), areaName: k > 0 && state.segs[k] === 0 ? 'up the ramp to ' + AREAS[k].name : AREAS[k].name };
 }
 function permitInfo(k) {
-  const g = AREA_GEN[k]; const done = state.cleared[k].length + state.yp[k];
+  const g = AREA_GEN[k]; const done = Math.min(state.cleared[k].length + state.yp[k], g.units);
   const counts = `${fmt(done)} / ${fmt(g.units)} pieces of junk cleared`;
   if (state.areas[k]) return { ok: false, why: '', counts };
   if (!state.areas[k - 1]) return { ok: false, why: `Open ${AREAS[k - 1].name} first`, counts };
-  if (AREAS[k].needPhase && !phaseDone(AREAS[k].needPhase)) return { ok: false, why: `Certify Phase ${AREAS[k].needPhase} first (pay the bond)`, counts };
-  const need = AREAS[k].needClear, p = areaPct(k - 1);
-  if (p < need) return { ok: false, why: `Clear ${Math.round(need * 100)}% of ${AREAS[k - 1].name} first (now ${Math.floor(p * 100)}%)`, counts };
-  return { ok: true, why: '', counts };
+  const wall = AREAS[k].blocker && OBJECTS[AREAS[k].blocker];
+  if (wall && !state.blockers[k]) return { ok: false, why: `Break the ${wall.name} to go up`, counts };
+  return { ok: false, why: '', counts };
+}
+function openArea(k) {
+  if (!k || state.areas[k]) return;
+  state.areas[k] = true;
+  if (gates[k]) gates[k].userData.opening = 0;
+  letter(AREAS[k].id === 'slopes' ? 'slopes' : AREAS[k].id === 'ridge' ? 'ridge' : 'summit');
+  sfx.levelup(); burst(0, AREAS[k].y + 2, RAMPS[k].zTop, 40, [0xe63946, 0xffffff, 0x1d3557], 6);
 }
 function phaseDone(n) { return n === 1 ? !!state.phaseDone : n === 2 ? !!state.phase2Done : false; }
 function certInfo(n) {
@@ -946,7 +973,7 @@ function priceOf(act, id) {
   if (act === 'station') { const L = state.stations[id] || 0; return L >= STATION_MAX || stationLock(id) ? null : cost({ base: ST[id].cost, growth: ST[id].growth }, L); }
   if (act === 'shop') { const u = SH[id]; return shopL(id) >= u.max ? null : cost(u, shopL(id)); }
   if (act === 'staff') { const u = SF[id]; return staffL(id) >= u.max ? null : cost(u, staffL(id)); }
-  if (act === 'permit') { const k = +id; return permitInfo(k).ok ? AREAS[k].permit : null; }
+  if (act === 'permit') return null;
   if (act === 'certify') { const C = certInfo(+id || 1); return C.ok ? C.bond : null; }
   return null;
 }
@@ -1011,6 +1038,14 @@ let storyT = 0;
 function updateStory(dt) {
   storyT -= dt; if (storyT > 0) return; storyT = 0.5;
   if (state.t > 0.6) letter('intro');
+  if (state.permitRefund > 0 && !state.letters.includes('refund')) {
+    state.letters.push('refund');
+    const L = LETTERS.refund;
+    const html = L.html.replace('have been <b>refunded</b>.', 'have been refunded:<div class="big">+$' + fmt(state.permitRefund) + '</div>');
+    if (AUTOPLAY) botLog.push([Math.round(state.t), 'letter:refund $' + state.permitRefund]);
+    else { ui.modal({ title: L.title, html, buttons: [{ label: L.btn, onClick: () => ui.bumpCash() }] }); sfx.claim(); }
+    save();
+  }
   if (state.stats.depot >= 1) letter('allowance');
   if (areaPct(0) >= 0.3 || P.z < -33) letter('wall');
   if (state.areas[1] && (areaPct(1) >= 0.4 || P.z < -83)) letter('digger');
@@ -1041,14 +1076,17 @@ function updateLabels() {
   for (let k = 1; k < AREAS.length; k++) {
     const gp = new THREE.Vector3(0, AREAS[k].y + 3.2, RAMPS[k].zTop);
     if (!state.areas[k] && near(0, RAMPS[k].zTop, 22)) {
-      const pi = permitInfo(k);
-      ui.setLabel('gate' + k, gp, `🏛️ <b>${AREAS[k].name}</b><br>${pi.ok ? `Permit $${fmt(AREAS[k].permit)}` : '🔒 ' + pi.why}`, pi.ok && state.cash >= AREAS[k].permit ? 'go' : 'lock', () => ui.openStore('permits', 'permit-' + k));
+      const wall = AREAS[k].blocker && OBJECTS[AREAS[k].blocker];
+      ui.setLabel('gate' + k, gp, `🔒 <b>${AREAS[k].name}</b><br>${wall ? 'Break the ' + wall.name + ' below' : 'Locked'}`, 'lock');
     } else ui.setLabel('gate' + k, null, '');
     const b = blockers[k];
     if (!state.blockers[k] && near(0, b.z, 18)) {
-      const d = OBJECTS[b.type], t = d.tool;
-      const txt = tool(t) ? (b.work > 0 ? `${d.emoji} ${d.name} ${Math.floor(b.work * 100)}%` : `${d.emoji} ${d.name}: walk up & dig!`) : `${d.emoji} ${d.name}<br>needs ${TOOL_ICON[t]} ${T[t].name}`;
-      ui.setLabel('blk' + k, new THREE.Vector3(0, b.mesh.position.y + 3, b.z), txt, tool(t) ? 'go' : 'lock', tool(t) ? null : () => ui.openStore('tools', t));
+      const d = OBJECTS[b.type], t = d.tool, has = tool(t) > 0;
+      const pct = b.work > 0 ? ` ${Math.floor(b.work * 100)}%` : '';
+      const txt = has
+        ? `${d.emoji} ${d.name}${pct || ': walk up & dig!'}`
+        : `${d.emoji} ${d.name}${pct}<br>tough by hand — ${TOOL_ICON[t]} ${T[t].name} is much faster`;
+      ui.setLabel('blk' + k, new THREE.Vector3(0, b.mesh.position.y + 3, b.z), txt, 'go', has ? null : () => ui.openStore('tools', t));
     } else ui.setLabel('blk' + k, null, '');
   }
   ui.setLabel('p3', near(0, END_Z, 20) ? new THREE.Vector3(0, AREAS[LAST].y + 3.2, END_Z) : null, '🌋 Phase 3: Beyond the Summit<br>coming soon', 'lock');
@@ -1214,7 +1252,7 @@ function updateGuides(dt) {
 }
 
 // ---------------------------------------------------------------- autoplay bot (pacing tests)
-const REQ = [['tool', 'shovel'], ['permit', '1'], ['tool', 'vacuum'], ['station', 'bench'], ['tool', 'digger'], ['permit', '2'], ['tool', 'hazmat'], ['certify', '1'], ['permit', '3'], ['tool', 'magnet'], ['certify', '2']];
+const REQ = [['tool', 'shovel'], ['tool', 'vacuum'], ['station', 'bench'], ['tool', 'digger'], ['tool', 'hazmat'], ['certify', '1'], ['tool', 'magnet'], ['certify', '2']];
 const EXTRA = [
   ['tool', 'carry', 9], ['tool', 'gloves', 6], ['tool', 'boots', 5], ['seg', ''], ['station', 'crusher', 2], ['station', 'kiln', 3],
   ['staff', 'cashier', 3], ['shop', 'shelves', 5], ['shop', 'display', 4], ['shop', 'ads', 4], ['station', 'bench', 4], ['station', 'forge', 3],
@@ -1233,7 +1271,6 @@ function botBuy() {
     if (a === 'tool' && i === 'hazmat' && !state.areas[2]) break;
     if (a === 'tool' && i === 'magnet' && !state.areas[3]) break;
     let p = priceOf(a, i);
-    if (p == null && a === 'permit') { const k = +i; if (state.areas[k - 1] && areaPct(k - 1) >= AREAS[k].needClear - 0.2) p = AREAS[k].permit; }
     if (p == null) break;
     R = [a, i, p]; break;
   }
@@ -1262,7 +1299,8 @@ function botThink(dt) {
     else {
       if (!bot.tgt || bot.tgt.dead || !workable(bot.tgt) || (bot.tgt.kind !== 'blocker' && !objs.includes(bot.tgt))) {
         const now = state.t;
-        bot.tgt = nearestWorkable(P.x, P.z, o => !(bot.black.get(o) > now));
+        const other = nearestWorkable(P.x, P.z, x => x.kind !== 'blocker' && !(bot.black.get(x) > now));
+        bot.tgt = nearestWorkable(P.x, P.z, o => !(bot.black.get(o) > now) && !(o.kind === 'blocker' && !tool(needTool(o)) && other));
         bot.stuck = 0;
       }
       if (bot.tgt) { tx = bot.tgt.x; tz = bot.tgt.kind === 'blocker' ? bot.tgt.z + 1.6 : bot.tgt.z; if (distTo(bot.tgt) < REACH * 0.8) { tx = null; } }
@@ -1363,7 +1401,7 @@ if ('serviceWorker' in navigator && location.protocol === 'https:' && !AUTOPLAY)
 // ---------------------------------------------------------------- debug / test hooks
 window.__game = {
   state, P, objs, blockers, beltItems, customers, hands, stations, AREA_GEN, botLog, milestone: () => milestone,
-  buy, priceOf, areaPct, segInfo, permitInfo, step, save, freezeSaves, ui,
+  buy, priceOf, areaPct, segInfo, permitInfo, step, save, freezeSaves, ui, workRate, openArea, walkable, needTool, tool, capacity, packWeight,
   give: n => { state.cash += n; ui.refresh(true); },
   teleport: (x, z) => { P.x = x; P.z = z; P.y = heightAt(x, z); camY = P.y; camera.position.set(x + CAM_OFFSET.x, P.y + CAM_OFFSET.y, z + CAM_OFFSET.z); },
   clearArea: (k, frac = 1) => { // test helper: clears a fraction of an area instantly
