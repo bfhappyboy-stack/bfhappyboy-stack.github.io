@@ -1,6 +1,6 @@
 // DOM overlay: HUD, upgrade sheet (Tools / Conveyor / Shop / Permits), letters, toasts, floats, labels.
 import * as THREE from '../vendor/three.module.min.js';
-import { TOOLS, STATIONS, SHOP, STAFF, AREAS, BELT, cost, stationTime, stationMult, stationBuffer, STATION_MAX, ITEMS, PHASES } from './config.js';
+import { TOOLS, STATIONS, SHOP, STAFF, AREAS, BELT, cost, stationTime, stationMult, stationBuffer, STATION_MAX, ITEMS, PHASES, OBJECTS } from './config.js';
 
 const SUFFIX = ['', 'K', 'M', 'B', 'T'];
 export function fmt(n) {
@@ -99,18 +99,20 @@ export function createUI(ctx) {
       const pi = ctx.permitInfo(k);
       const ph = PHASES.find(P => P.area === k);
       const bar = `<div class="bar pbar"><div style="width:${Math.round(p * 100)}%"></div></div>`;
-      return `<div class="card permit ${!open && pi.ok && state.cash >= A.permit ? 'can' : ''}" data-card="permit-${k}">
+      const wall = A.blocker ? (OBJECTS[A.blocker] ? OBJECTS[A.blocker].name : A.blocker) : '';
+      const lockWhy = open ? '' : (pi.why || (wall ? `Break the ${wall} to go up (slow by hand, much faster with the right tool).` : 'Locked'));
+      return `<div class="card permit" data-card="permit-${k}">
         <div class="ic">${['🏜️', '⛰️', '🏔️', '🗻'][k] || '⛰️'}</div><div class="info">
         <div class="nm">Area ${k + 1}: ${A.name} <span class="lv">${open ? Math.round(p * 100) + '% cleared' : 'locked'}</span></div>
-        ${bar}<div class="ds">${open ? (ph ? `${ph.name} needs ${Math.round(ph.clear * 100)}% cleared.` : 'Open. Everything you clear here still counts.') : (pi.why ? '🔒 ' + pi.why : 'Permit available!')}</div>
+        ${bar}<div class="ds">${open ? (ph ? `${ph.name} can be certified at ${Math.round(ph.clear * 100)}% cleared (optional bond).` : 'Open. Everything you clear here still counts.') : '🔒 ' + lockWhy}</div>
         ${open ? `<div class="fx">${pi.counts}</div>` : ''}</div>
-        ${open ? '<button class="dis owned">✔ Open</button>' : btn('permit', k, '$' + fmt(A.permit), pi.ok && state.cash >= A.permit, pi.why || 'cash')}</div>`;
+        ${open ? '<button class="dis owned">✔ Open</button>' : '<button class="dis">No fee</button>'}</div>`;
     };
     const certCard = ph => {
       const C = ctx.certInfo(ph.n), done = C.done;
       return `<div class="card permit ${C.ok && state.cash >= C.bond ? 'can' : ''}" data-card="certify-${ph.n}">
       <div class="ic">🏅</div><div class="info"><div class="nm">${ph.name} Certificate <span class="lv">${done ? 'certified' : 'bond'}</span></div>
-      <div class="ds">${done ? (ph.n === 1 ? 'Prosecution suspended. The Summit permit is now available.' : 'The Summit is certified. Outstanding work!') : C.ok ? `Lodge the $${fmt(C.bond)} bond to certify ${ph.name}.` : '🔒 ' + C.why}</div></div>
+      <div class="ds">${done ? (ph.n === 1 ? 'Prosecution suspended. An honour — this did not lock the Summit.' : 'The Summit is certified. Outstanding work!') : C.ok ? `Optional honour: lodge $${fmt(C.bond)} to certify ${ph.name}. This does not lock the next area.` : '🔒 ' + C.why}</div></div>
       ${done ? '<button class="dis owned">✔ Done</button>' : btn('certify', ph.n, '$' + fmt(C.bond), C.ok && state.cash >= C.bond, C.why || 'cash')}</div>`;
     };
     let out = '';
@@ -138,9 +140,12 @@ export function createUI(ctx) {
   function refresh(force) {
     cashEl.textContent = '$' + fmt(state.cash);
     const cap = ctx.capacity(), used = ctx.packWeight();
-    packEl.textContent = `${used}/${cap}`;
-    packBar.style.width = Math.min(100, used / cap * 100) + '%';
-    packBar.classList.toggle('full', used >= cap);
+    // One heavy item can weigh more than your current cap (you can always carry one thing).
+    // Show used/max(used, cap) so a 5-weight engine in bare hands reads 5/5, never 5/1.
+    const shown = Math.max(cap, used);
+    packEl.textContent = `${used}/${shown}`;
+    packBar.style.width = (shown ? Math.min(100, used / shown * 100) : 0) + '%';
+    packBar.classList.toggle('full', cap > 0 && used >= cap);
     const aff = ctx.anyAffordable();
     if (aff !== lastBadge) { badge.style.display = aff ? 'block' : 'none'; lastBadge = aff; }
     $('#muteBtn').textContent = state.muted ? '🔇' : '🔊';

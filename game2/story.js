@@ -25,12 +25,13 @@ export const LETTERS = {
   wall: {
     title: '📜 Inspection report: The Foothills',
     html: `<div class="letter">Progress has been noted.<br><br>
-      The ramp to <b>The Slopes</b> is blocked by a <b>Trash Wall</b>. You'll need a 🪏 <b>Shovel</b> to dig through it.<br><br>
-      Entry also requires a <b>Clearance Permit</b>, issued only once The Foothills are <b>70% cleared</b>.</div>`,
+      The ramp to <b>The Slopes</b> is blocked by a <b>Trash Wall</b>. You can dig it by hand, but it is
+      slow, hard work. A 🪏 <b>Shovel</b> will get you through much faster.<br><br>
+      There is no fee to go up. When the wall comes down, <b>junk spills out</b> — useful if your pockets are empty.</div>`,
     btn: 'OK',
   },
   slopes: {
-    title: '📜 Permit granted: The Slopes',
+    title: '📜 The Slopes are open',
     html: `<div class="letter">The Slopes are thick with <b>litter patches</b> that no shovel will shift.
       A 🌀 <b>Junk Vacuum</b> is strongly advised.<br><br>
       Tip from the inspector: there is <b>money in making things</b>. Crafting stations on your conveyor turn junk
@@ -40,22 +41,25 @@ export const LETTERS = {
   digger: {
     title: '📜 Inspection report: The Slopes',
     html: `<div class="letter">Good work, but the road to <b>The Ridge</b> is jammed by a <b>pile-up of car wrecks</b>.<br><br>
-      Only a 🚜 <b>Mini Digger</b> will move it. It also breaks the car wrecks and bales lying around The Slopes, and The Ridge is full of them.</div>`,
+      A 🚜 <b>Mini Digger</b> will smash through it quickly; by hand it is a long, tough job. Either way,
+      scrap comes loose when it moves. There is <b>no fee</b> to go up once the pile is clear.</div>`,
     btn: 'OK',
   },
   ridge: {
     title: '☣️ HAZARD WARNING: The Ridge',
     html: `<div class="letter">Toxic barrels have been detected on The Ridge. Handling them without a
       ☣️ <b>Hazmat Suit</b> is prohibited. The council pays a <b>bounty</b> for every barrel sealed.<br><br>
-      Phase 1 is complete when <b>The Ridge is 90% cleared</b> and you have paid the council's
-      <b>$25,000 Clean Land Bond</b>. Make every piece of junk count.</div>`,
+      You can <b>certify Phase 1</b> when The Ridge is 90% cleared, by lodging a <b>$25,000 Clean Land Bond</b>
+      (an honour, not a toll — it does not lock the way up). The Summit ramp is blocked by a
+      <b>Fallen Crane</b>; start on it whenever you are ready.</div>`,
     btn: 'OK',
   },
   bond: {
     title: '📜 Final inspection booked',
-    html: `<div class="letter">The Ridge meets the 90% standard. To close Phase 1 you must lodge the
-      <b>Clean Land Bond</b> of <b>$25,000</b> (🛒 Upgrades → 🏛️ Permits).<br><br>
-      Your shop and crafting stations are your best way to raise it. Any junk left on the yard still counts.</div>`,
+    html: `<div class="letter">The Ridge meets the 90% standard. You may lodge the
+      <b>Clean Land Bond</b> of <b>$25,000</b> (🛒 Upgrades → 🏛️ Permits) to certify Phase 1.<br><br>
+      This is a mark of honour, <b>not a gate</b>: the Summit is not locked behind it. The Fallen Crane
+      on the north ramp is the only thing between you and The Summit.</div>`,
     btn: 'OK',
   },
   phase1: {
@@ -63,26 +67,35 @@ export const LETTERS = {
     html: `<div class="letter"><b>Department of Waste Enforcement</b><hr>
       The Foothills, The Slopes and The Ridge meet the Clean Land Act standard.<br><br>
       <b>Prosecution is suspended.</b><br><br>
-      However, the yard continues up the mountain. <b>Phase 2: The Summit</b> is now open for permits
-      (🛒 Upgrades → 🏛️ Permits). A <b>Fallen Crane</b> blocks the ramp: bring your 🚜 Mini Digger.<br><br>— Inspector R. Grimshaw</div>`,
+      The yard continues up the mountain. A <b>Fallen Crane</b> blocks the ramp to <b>The Summit</b>.
+      Your 🚜 Mini Digger will move it quickly; you can also take it apart by hand, slowly.
+      There is no fee to go up.<br><br>— Inspector R. Grimshaw</div>`,
     btn: '🎉 Phew!',
   },
   summit: {
-    title: '📜 Permit granted: The Summit',
+    title: '📜 The Summit is open',
     html: `<div class="letter"><b>Department of Waste Enforcement</b><br><small>Ref DWE/RB/0200</small><hr>
       The Summit is the old industrial tip: <b>shipping containers</b>, <b>steel beam stacks</b>, scrapped servers,
       motors and transformers.<br><br>
       Containers and beams are far too heavy to lift by hand. You will need a 🧲 <b>Crane Magnet</b>
       (🛒 Tools). It also pulls metal junk of any weight into your pack.<br><br>
-      <i>Phase 2 is complete when The Summit is 90% cleared and the $120,000 Summit Bond is lodged.</i></div>`,
+      <i>You may certify Phase 2 when The Summit is 90% cleared by lodging the $120,000 Summit Bond — an honour, not a toll.</i></div>`,
     btn: 'Up we go',
   },
   bond2: {
     title: '📜 Final inspection booked: The Summit',
-    html: `<div class="letter">The Summit meets the 90% standard. To close Phase 2, lodge the
-      <b>Summit Bond</b> of <b>$120,000</b> (🛒 Upgrades → 🏛️ Permits).<br><br>
-      Crafted goods and rare finds in your shop are the quickest way to raise it.</div>`,
+    html: `<div class="letter">The Summit meets the 90% standard. You may lodge the
+      <b>Summit Bond</b> of <b>$120,000</b> (🛒 Upgrades → 🏛️ Permits) to certify Phase 2.<br><br>
+      This is a mark of honour, not a gate.</div>`,
     btn: 'OK',
+  },
+  refund: {
+    title: '🏛️ Permit fees dropped',
+    html: `<div class="letter">The council has scrapped cash permits for moving between areas.
+      The walls themselves are the gate now: hard work by hand, much faster with the right tools,
+      and they spill junk when they come down.<br><br>
+      Any permit fees you already paid have been <b>refunded</b>.</div>`,
+    btn: 'Collect refund',
   },
   phase2: {
     title: '🏆 PHASE 2 CERTIFIED',
@@ -126,7 +139,6 @@ export const OBJECTIVES = [
   { icon: '⛰️', text: 'Dig up 3 buried junk mounds', done: c => (c.s.stats.dug || 0) >= 3 },
   { icon: '🧱', text: 'Dig through the Trash Wall (north ramp)', done: c => c.s.blockers[1] },
   { icon: '📊', text: 'Clear 70% of The Foothills', done: c => c.pct(0) >= 0.7, prog: c => [c.pct(0), 0.7] },
-  { icon: '🏛️', text: 'Buy the Clearance Permit for The Slopes', done: c => c.s.areas[1], open: 'permits' },
   { icon: '🔥', text: 'Build a Glass Kiln (glassware sells in your shop)', done: c => c.st('kiln') >= 1, open: 'belt' },
   { icon: '🧑‍💼', text: 'Hire a Cashier for your shop', done: c => c.staff('cashier') >= 1, open: 'shop' },
   { icon: '🔧', text: 'Build a Repair Bench: refurbished electronics sell for 3×', done: c => c.st('bench') >= 1, open: 'belt' },
@@ -134,15 +146,13 @@ export const OBJECTIVES = [
   { icon: '📊', text: 'Clear 70% of The Slopes', done: c => c.pct(1) >= 0.7, prog: c => [c.pct(1), 0.7] },
   { icon: '🚜', text: 'Buy the Mini Digger', done: c => c.tool('digger') >= 1, open: 'tools' },
   { icon: '🚧', text: 'Smash the Wreck Pile-up (north ramp)', done: c => c.s.blockers[2] },
-  { icon: '🏛️', text: 'Buy the Clearance Permit for The Ridge', done: c => c.s.areas[2], open: 'permits' },
   { icon: '☣️', text: 'Buy a Hazmat Suit', done: c => c.tool('hazmat') >= 1, open: 'tools' },
   { icon: '📊', text: 'Clear 90% of The Ridge', done: c => c.pct(2) >= 0.9, prog: c => [c.pct(2), 0.9] },
-  { icon: '🏅', text: 'Pay the $25K Clean Land Bond to certify Phase 1', done: c => c.s.phaseDone, open: 'permits', prog: c => [Math.min(c.s.cash, 25000) / 25000, 1] },
+  { icon: '🏅', text: 'Optional: lodge the $25K bond to certify Phase 1', done: c => c.s.phaseDone, open: 'permits', prog: c => [Math.min(c.s.cash, 25000) / 25000, 1] },
   { icon: '🏗️', text: 'Move the Fallen Crane off the Summit ramp', done: c => c.s.blockers[3] },
-  { icon: '🏛️', text: 'Buy the Clearance Permit for The Summit', done: c => c.s.areas[3], open: 'permits' },
   { icon: '🧲', text: 'Buy the Crane Magnet', done: c => c.tool('magnet') >= 1, open: 'tools' },
   { icon: '📦', text: 'Lift 3 shipping containers or beam stacks', done: c => (c.s.stats.lifted || 0) >= 3 },
   { icon: '📊', text: 'Clear 90% of The Summit', done: c => c.pct(3) >= 0.9, prog: c => [c.pct(3), 0.9] },
-  { icon: '🏆', text: 'Pay the $120K Summit Bond to certify Phase 2', done: c => c.s.phase2Done, open: 'permits', prog: c => [Math.min(c.s.cash, 120000) / 120000, 1] },
+  { icon: '🏆', text: 'Optional: lodge the $120K bond to certify Phase 2', done: c => c.s.phase2Done, open: 'permits', prog: c => [Math.min(c.s.cash, 120000) / 120000, 1] },
   { icon: '🏆', text: 'Phase 2 certified! Phase 3 is coming soon', done: () => false },
 ];

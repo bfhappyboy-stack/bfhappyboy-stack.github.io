@@ -1,4 +1,4 @@
-import { SAVE_KEY, SAVE_VERSION, ITEMS, AREAS, STATIONS } from './config.js';
+import { SAVE_KEY, SAVE_VERSION, ITEMS, AREAS, STATIONS, OLD_PERMIT_PRICES } from './config.js';
 
 // Phase 1 save. New key, so the old (pre-rebuild) save under 'junkyard-save-v1' is left untouched.
 //   v1 (2026-12-01 eve): the rebuild. cleared[areaIdx] = list of cleared object ids; loose[] = items lying
@@ -6,6 +6,8 @@ import { SAVE_KEY, SAVE_VERSION, ITEMS, AREAS, STATIONS } from './config.js';
 //   v2 (2026-12-01 night): Phase 2 (The Summit, area 4). Area arrays grow to AREAS.length (sanitize pads
 //   them, so v1 progress in areas 1-3 is kept exactly), phase2Done, and legacySeen/vetGift for the
 //   one-off welcome letter to players who still have a pre-rebuild save.
+//   v3 (2026-12-01 late): cash permits removed. Refunds any already-paid permit fees, and opens the
+//   next area if its wall was already cleared (so a stuck $0 player can walk through).
 export function defaultState() {
   return {
     v: SAVE_VERSION, cash: 0, totalEarned: 0,
@@ -13,13 +15,28 @@ export function defaultState() {
     areas: AREAS.map((_, i) => i === 0), blockers: AREAS.map(() => false),
     cleared: AREAS.map(() => []), yp: AREAS.map(() => 0), loose: [], pack: [], stock: [], belt: [],
     story: 0, letters: [], phaseDone: false, phase2Done: false, stats: { picked: 0, sold: 0, served: 0, crafted: 0, finds: 0, dug: 0, lost: 0 }, t: 0,
-    lastSeen: 0, muted: false, pos: null, legacySeen: false, vetGift: 0,
+    lastSeen: 0, muted: false, pos: null, legacySeen: false, vetGift: 0, permitRefund: 0, permitRefunded: false,
   };
 }
 export function migrate(s) {
   s = { ...s };
   const from = +s.v || 1;
   if (from < 2) { s.phase2Done = false; } // v1 -> v2: new area arrays are padded by sanitize()
+  if (from < 3) {
+    // v2 -> v3: refund cash permits already paid; open any area whose wall is already down.
+    if (!s.permitRefunded) {
+      let refund = 0;
+      const areas = s.areas || [];
+      for (let k = 1; k < OLD_PERMIT_PRICES.length; k++) if (areas[k]) refund += OLD_PERMIT_PRICES[k];
+      s.cash = (isFinite(+s.cash) ? +s.cash : 0) + refund;
+      s.permitRefund = refund;
+      s.permitRefunded = true;
+    }
+    if (s.blockers && Array.isArray(s.blockers)) {
+      s.areas = Array.isArray(s.areas) ? s.areas.slice() : [];
+      for (let k = 1; k < s.blockers.length; k++) if (s.blockers[k]) s.areas[k] = true;
+    }
+  }
   s.v = SAVE_VERSION; return s;
 }
 export function sanitize(s) {
@@ -37,8 +54,8 @@ export function sanitize(s) {
   out.stock = Array.isArray(s.stock) ? s.stock.filter(x => x && isFinite(x.value) && x.name) : [];
   out.belt = Array.isArray(s.belt) ? s.belt.filter(x => x && isFinite(x.s) && isFinite(x.value)) : [];
   out.letters = Array.isArray(s.letters) ? s.letters : [];
-  out.phaseDone = !!s.phaseDone; out.phase2Done = !!s.phase2Done && out.phaseDone; out.legacySeen = !!s.legacySeen;
-  for (const k of ['cash', 'totalEarned', 'beltSpeed', 'story', 't', 'vetGift']) if (!isFinite(out[k]) || out[k] < 0) out[k] = 0;
+  out.phaseDone = !!s.phaseDone; out.phase2Done = !!s.phase2Done; out.legacySeen = !!s.legacySeen; out.permitRefunded = !!s.permitRefunded;
+  for (const k of ['cash', 'totalEarned', 'beltSpeed', 'story', 't', 'vetGift', 'permitRefund']) if (!isFinite(out[k]) || out[k] < 0) out[k] = 0;
   for (const st of STATIONS) if (out.stations[st.id] != null && !(out.stations[st.id] >= 0)) delete out.stations[st.id];
   return out;
 }

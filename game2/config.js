@@ -3,7 +3,7 @@
 // The yard climbs NORTH: each area is a terrace higher than the one before.
 
 export const SAVE_KEY = 'junkyard-yard-v1';
-export const SAVE_VERSION = 2;
+export const SAVE_VERSION = 3;
 
 // ---- Loose items (things you carry) ---------------------------------------------------
 // value $, weight (pack units), mat = crafting-station input, find = valuable (goes to your shop)
@@ -56,16 +56,21 @@ export const OBJECTS = {
   wreck:   { name: 'Car Wreck',        tool: 'digger', work: 18,   emoji: '🚗', solid: 1.9 },
   bale:    { name: 'Compacted Bale',   tool: 'digger', work: 12,   emoji: '🧱', solid: 1.2 },
   barrel:  { name: 'Toxic Barrel',     tool: 'hazmat', work: 6,   emoji: '☣️', bounty: 300 },
-  wall:    { name: 'Trash Wall',       tool: 'shovel', work: 28,  emoji: '🧱', blocker: true },
-  pileup:  { name: 'Wreck Pile-up',    tool: 'digger', work: 40,  emoji: '🚧', blocker: true },
+  // Blockers can be broken by hand (handWork seconds) but the right tool is many times faster.
+  // yields spill out when the wall comes down, so a broke player can still earn.
+  wall:    { name: 'Trash Wall',       tool: 'shovel', work: 28,  emoji: '🧱', blocker: true, handWork: 200,
+    yields: ['bag', 'bag', 'can', 'bottle', 'box', 'tyre', 'tyre', 'scrap', 'scrap', 'scrap', 'toy', 'radio'] },
+  pileup:  { name: 'Wreck Pile-up',    tool: 'digger', work: 40,  emoji: '🚧', blocker: true, handWork: 420,
+    yields: ['scrap', 'scrap', 'wheel', 'engine', 'battery', 'tyre', 'pipe', 'copper'] },
   container: { name: 'Shipping Container', tool: 'magnet', work: 34, emoji: '📦', solid: 1.7 },
   beams:   { name: 'Steel Beam Stack', tool: 'magnet', work: 18,  emoji: '🏗️', solid: 1.2 },
-  crane:   { name: 'Fallen Crane',     tool: 'digger', work: 55,  emoji: '🏗️', blocker: true },
+  crane:   { name: 'Fallen Crane',     tool: 'digger', work: 55,  emoji: '🏗️', blocker: true, handWork: 540,
+    yields: ['beam', 'beam', 'scrap', 'scrap', 'motor', 'copper', 'copper', 'engine'] },
 };
 
 // ---- The three Phase 1 areas -------------------------------------------------------------
 // Each area is a terrace (y = floor height). A ramp (|x| < RAMP_HALF) climbs from the previous
-// area's north edge; a blocker sits at the bottom of that ramp and a government gate needs a permit.
+// area's north edge; a blocker sits at the bottom of that ramp and the wall is the only gate (no cash permit).
 // gen lists what gets placed (deterministic, seeded). Nothing respawns.
 //   loose: [type, count]   mounds/litter: count + yield pool   heavy: [kind, count, yields]
 export const RAMP_HALF = 4.4;
@@ -75,7 +80,7 @@ export const AREAS = [
   {
     id: 'foothills', name: 'The Foothills', y: 0, x0: -20, x1: 20, z0: -40, z1: 0,
     ground: 0xc9b37e, ground2: 0xb59f6c, cliff: 0x9b7f5a, mound: 0x8d6e4c,
-    permit: 0, needClear: 0, allowance: 0.4,
+    permit: 0, needClear: 0, allowance: 0.4, // no cash toll
     gen: {
       loose: [['bag', 46], ['can', 30], ['bottle', 24], ['box', 14], ['toy', 14], ['tyre', 10], ['scrap', 10]],
       mounds: 14, moundPool: ['toy', 'radio', 'scrap', 'can', 'bottle', 'radio'], moundYield: 2,
@@ -87,7 +92,7 @@ export const AREAS = [
   {
     id: 'slopes', name: 'The Slopes', y: 3, x0: -23, x1: 23, z0: -90, z1: -46,
     ground: 0xb79473, ground2: 0x9e8a7a, cliff: 0x86705c, mound: 0x6f5a48,
-    permit: 600, needClear: 0.7, blocker: 'wall', allowance: 1,
+    permit: 0, needClear: 0, blocker: 'wall', allowance: 1,
     gen: {
       loose: [['scrap', 18], ['tyre', 12], ['micro', 10], ['tv', 9], ['pipe', 10], ['bike', 6], ['fridge', 6], ['bottle', 12], ['can', 14]],
       mounds: 16, moundPool: ['radio', 'pipe', 'micro', 'scrap', 'toy', 'tv'], moundYield: 2,
@@ -99,7 +104,7 @@ export const AREAS = [
   {
     id: 'ridge', name: 'The Ridge', y: 6, x0: -26, x1: 26, z0: -146, z1: -96,
     ground: 0x9a9aa8, ground2: 0x8a8274, cliff: 0x6e6a70, mound: 0x5e5658,
-    permit: 2000, needClear: 0.7, blocker: 'pileup', allowance: 3,
+    permit: 0, needClear: 0, blocker: 'pileup', allowance: 3,
     gen: {
       loose: [['laptop', 10], ['copper', 12], ['battery', 9], ['wheel', 8], ['scrap', 14], ['tv', 6], ['fridge', 5]],
       mounds: 16, moundPool: ['laptop', 'copper', 'radio', 'scrap', 'micro'], moundYield: 2,
@@ -112,7 +117,7 @@ export const AREAS = [
   {
     id: 'summit', name: 'The Summit', y: 10, x0: -29, x1: 29, z0: -206, z1: -152,
     ground: 0xa3a7b5, ground2: 0x8c8f9c, cliff: 0x5e5866, mound: 0x4f4a55,
-    permit: 2500, needClear: 0.9, needPhase: 1, blocker: 'crane', allowance: 4, phase: 2,
+    permit: 0, needClear: 0, blocker: 'crane', allowance: 4, phase: 2,
     gen: {
       loose: [['solar', 12], ['aircon', 8], ['server', 9], ['motor', 9], ['beam', 6], ['transformer', 5], ['copper', 8], ['laptop', 8], ['battery', 6]],
       mounds: 14, moundPool: ['laptop', 'copper', 'motor', 'server', 'solar', 'micro'], moundYield: 2,
@@ -124,14 +129,16 @@ export const AREAS = [
     },
   },
 ];
-// Phases: each ends when its last area is cleared enough AND the council bond is paid.
-// Phase 2 (The Summit) opens only after Phase 1 is certified (needPhase). Beyond the Summit: Phase 3 (roadmap).
-export const PHASE_END_CLEAR = 0.9; // Phase 1 needs The Ridge 90% cleared...
-export const PHASE_BOND = 25000;    // ...and the Clean Land Bond paid to the council
+// Phase certificates (optional honour). Paying a bond does NOT unlock the next area — the wall does.
+// Beyond the Summit: Phase 3 (roadmap only, not built).
+export const PHASE_END_CLEAR = 0.9;
+export const PHASE_BOND = 25000;
 export const PHASES = [
   { n: 1, area: 2, clear: 0.9, bond: 25000, name: 'Phase 1', letter: 'phase1' },
   { n: 2, area: 3, clear: 0.9, bond: 120000, name: 'Phase 2', letter: 'phase2' },
 ];
+// Historical cash permit prices, used only to refund v1/v2 saves that already paid them.
+export const OLD_PERMIT_PRICES = [0, 600, 2000, 2500];
 
 // ---- Tools ------------------------------------------------------------------------------------
 // cost(level) = ceil(base * growth^level), level = currently owned level
@@ -144,12 +151,12 @@ export const TOOLS = [
     base: 15, growth: 1.65, max: 12, value: l => Math.pow(0.86, l), fmt: v => '×' + (1 / v).toFixed(2) + ' pick speed' },
   { id: 'boots', icon: '👟', name: 'Work Boots', desc: 'Walk faster.',
     base: 30, growth: 1.75, max: 10, value: l => 4.0 * (1 + 0.08 * l), fmt: v => v.toFixed(1) + ' m/s' },
-  { id: 'shovel', icon: '🪏', name: 'Shovel', desc: 'Dig up buried junk mounds. Needed to break the Trash Wall.',
+  { id: 'shovel', icon: '🪏', name: 'Shovel', desc: 'Dig up buried junk mounds. Makes breaking the Trash Wall much faster.',
     base: 150, growth: 1.9, max: 8, value: l => (l ? Math.pow(1.3, l - 1) : 0), fmt: v => (v ? '×' + v.toFixed(2) + ' dig speed' : 'not owned') },
   { id: 'vacuum', icon: '🌀', name: 'Junk Vacuum', desc: 'Suck up litter patches, and pull light junk into your pack.',
     base: 1000, growth: 1.9, max: 8, value: l => (l ? Math.pow(1.3, l - 1) : 0), fmt: v => (v ? '×' + v.toFixed(2) + ' suction' : 'not owned'),
     extra: l => (l ? ' · ' + vacuumRadius(l).toFixed(1) + ' m pull' : '') },
-  { id: 'digger', icon: '🚜', name: 'Mini Digger', desc: 'Break car wrecks and compacted bales. Needed for the Wreck Pile-up.',
+  { id: 'digger', icon: '🚜', name: 'Mini Digger', desc: 'Break car wrecks and compacted bales. Makes the Wreck Pile-up and Fallen Crane much faster.',
     base: 2000, growth: 1.9, max: 6, value: l => (l ? Math.pow(1.35, l - 1) : 0), fmt: v => (v ? '×' + v.toFixed(2) + ' dig power' : 'not owned') },
   { id: 'hazmat', icon: '☣️', name: 'Hazmat Suit', desc: 'Seal toxic barrels safely (the council pays a bounty).',
     base: 8000, growth: 2.2, max: 4, value: l => (l ? Math.pow(1.4, l - 1) : 0), fmt: v => (v ? '×' + v.toFixed(2) + ' sealing speed' : 'not owned') },
