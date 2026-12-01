@@ -1,5 +1,49 @@
 # Changelog: Junkyard Tycoon
 
+## 2026-12-01 (night): Phase 2 — The Summit, veteran welcome letter, home-screen icons
+
+### Added
+- **Phase 2: The Summit** (area 4, y 10, 58×54 m), the old industrial tip on top of the mountain. It opens only
+  after Phase 1 is certified: a **🏗️ Fallen Crane** (🚜 digger, 55 s) blocks the ramp from the Ridge, then a
+  $2,500 permit. Phase 2 ends at **90% cleared + a $120,000 Summit Bond**. A closed "Phase 3: Beyond the Summit"
+  gate and a higher junk terrace sit behind it.
+- **🧲 Crane Magnet** tool ($12,000 × 2.0ⁿ, max 6, Summit permit needed). It lifts **📦 shipping containers**
+  (34 s; servers, air-con, motors, transformers) and **🏗️ steel beam stacks** (18 s) with a mobile magnet-crane
+  animation (the load rises as it works), and it pulls metal junk of any weight into your pack (red radius ring).
+- **New junk:** 🔆 Solar Panel (→ Glass Kiln), ❄️ Air-Con Unit and 🗄️ Server Rack (→ Repair Bench), 🏗️ Steel Beam,
+  ⚡ Electric Motor, 🔌 Transformer (→ Metal Forge). New finds: 🏆 Gold Trophy ($5K), 🔐 Old Safe ($8K), ☄️ Meteorite ($12K).
+  Summit raw value ≈ $70K over 402 pieces (Ridge ≈ $29K).
+- Letters: Summit permit, Summit bond, **Phase 2 certified**. Objectives continue past Phase 1 (crane, permit,
+  magnet, lift 3 containers, 90%, bond). The Permits tab now lists each phase certificate under its area.
+- **💌 Veteran welcome letter:** players who still have a save from the old game (`junkyard-save-v1`) get a one-off
+  letter after the enforcement notice. It explains the rebuild, says their old save is kept on the device (it is
+  only read, never changed), and pays a **$150 veteran's grant**. Shown once (`legacySeen`).
+- **Home-screen icons:** new vector-drawn icon (terraced junk mountain, conveyor, recycle badge) at 180/192/512.
+  Because the GitHub connector can't push binary files, `index.html` (apple-touch-icon, favicon) and
+  `manifest.webmanifest` reference them as inline `data:` PNGs (3.7–9 KB each); `icons/*.png` stay in the repo.
+  `tools/make-icons.mjs` + `tools/embed-icons.py` regenerate them.
+- Tests: `tools/summit-test.mjs` (23 checks: veteran letter + grant + old save untouched + no repeat, v1→v2
+  migration, Summit gating, Fallen Crane, magnet lift and pull, Phase 2 bond, Phase 3 gate, no console/HTTP errors).
+  `tools/live-check.mjs <url> <shot>` smoke-tests any URL.
+
+### Changed
+- Code folder is now **`game2/`** (was `game/`), so the live site switches atomically: new files are staged in a
+  new folder and `index.html` flips last. The old `game/` folder stays on the live repo, unused.
+- Hazmat helmet shows on the Ridge and above. Autoplay bot and pacing sim cover Phase 2.
+- Service worker cache `junkyard-yard-v2`; on activate it deletes only old `junkyard-yard-*` caches (other apps on
+  the same github.io origin are left alone).
+
+### Balance (autoplay bot, 2 runs, sim time)
+- Phase 1 unchanged: 68.0 / 70.4 min. Summit open 68.5 / 70.8 min, magnet 72.2 / 74.2 min,
+  **Phase 2 certified 118.8 / 102.7 min** (Phase 2 ≈ 32–51 min for the bot; real players roughly 1–1.5 h).
+- Tuning: first pass (containers 16 s, $90K bond) finished the Summit in 23 min. A $200K bond was more than the
+  whole Summit pays once you've upgraded, so the bot waited 80+ min on the allowance. Final: containers 34 s,
+  beams 18 s, magnet $12K, bond $120K, Summit allowance $4/s. Logs in `shift-notes/pace-n2-*.txt`.
+
+### Save format
+- **v2** (same key `junkyard-yard-v1`): area arrays grow to 4 (padded, so v1 progress is kept exactly),
+  `phase2Done`, `vetGift`, `stats.lifted`. v1 saves migrate (tested).
+
 ## 2026-12-01 (late): Phase 1 rebuild — first 3 areas
 
 The user found the old game "completed" after one run, so the game was rebuilt around a finite, climbing yard.
