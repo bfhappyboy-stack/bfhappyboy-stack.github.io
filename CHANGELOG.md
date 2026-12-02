@@ -1,5 +1,22 @@
 # Changelog: Junkyard Tycoon
 
+## 2026-12-02: Mini-game spots and timed boosts
+
+### Added
+- **34 mini-game spots hidden in the yard** (2 / 3 / 3 / 4 / 6 / 7 / 9 per area, more in the denser ones): 🕹️ Broken Arcade Cabinet, 🎰 Rusty
+  Slot Machine, 🧰 Locked Toolbox, 🎱 Old Pinball Table and 🛞 Tyre-Stack Toss. They glow and show a label when you get close, and
+  about 40% are buried under junk (half sunk and locked until you clear the junk on top).
+- **Four quick touch games (5–20 s):** stop the needle in the zone, tap rush, repeat the pattern, and whack the bolts (not the bombs).
+- **Timed boosts with a HUD countdown:** ⚡ Speed (×1.2–1.45 walking and pickup), 💪 Strength (×1.4–1.8 on *everything* you break: walls by
+  tool and by hand, heavy objects, slabs, buses…), 🍀 Lucky (×1.1–1.2 sell value). A better score gives a stronger and longer boost,
+  a poor score gives nothing. Playing the same boost again adds time up to a cap (never multiplies).
+- Each spot has a 5-minute cooldown and 3 plays, then it is worn out. Boost timers only run while you play (nothing ticks offline).
+
+### Changed
+- The yard is paused (and the 3D draw skipped) while a mini-game is open.
+- Save version 6 (v5 saves migrate with no spot state and no boosts; all progress kept). Offline cache junkyard-yard-v8.
+- Spots reset with a new prestige contract, and a new tier rolls a different spot layout.
+
 ## 2026-12-02: Prestige — Ministry contracts, Merit Badges and tiers
 
 ### Added

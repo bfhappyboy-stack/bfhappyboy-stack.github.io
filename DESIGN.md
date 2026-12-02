@@ -154,6 +154,47 @@ higher **tier**, with no new climb area. You always start with 1 pickup at a tim
   shared definitions before the world is generated (seed includes the tier).
 - The HUD shows a tier chip (🎖️ TI, TII…) left of the area name.
 
+## Mini-game spots and timed boosts (2026-12-02, save v6)
+A way to speed up that you *find* in the yard, not buy. It must stay an option, never a permanent win, and never trivialise walls.
+
+- **Spots:** broken machines hidden among the junk: 🕹️ Broken Arcade Cabinet, 🎰 Rusty Slot Machine, 🧰 Locked Toolbox,
+  🎱 Old Pinball Table, 🛞 Tyre-Stack Toss. Counts per area: **2 / 3 / 3 / 4 / 6 / 7 / 9** (Foothills … Contempt Peak, 34 in all),
+  so denser areas hold more. Every area has at least one Strength spot and one Speed spot. About 40% are **buried** (1/1/1/2/2/3/4
+  per area): they sit under a pile of junk, are half sunk and locked until the junk within 2.3 m is cleared down to a third of what
+  was there. Spots are placed by their own seeded rng (area + tier), *after* the yard is generated, so the junk layout, unit counts and
+  every existing test are untouched. They keep clear of the belt corridor, shops, camps, solid junk and each other. You can walk through them (making them solid trapped the pacing bot and cost ~30% pace). They are not yard objects: not counted in area %, never "cleared".
+- **Finding them:** a spot glows (ring + bobbing beacon) and shows a label within 9 m. The first time you get that close, a
+  "🎮 You found…" toast. Tapping a spot (or its label) walks you over and opens it; a tap on a character, shop till or plain ground
+  keeps its old behaviour (characters and tills are checked first, and spots keep 7.5 m away from shops and camps).
+- **Mini-games** (5–20 s, all by touch; the yard is paused and the 3D draw is skipped while one is open):
+  | Game | Spots | How | Score |
+  |---|---|---|---|
+  | Stop the needle | 🛞 tyres (Strength), 🎰 slot (Lucky) | stop a swinging needle in the green zone, 3 throws, faster and narrower each time | mean of 3 throws (1.0 centre / 0.8 zone / partial just outside / 0 timeout) |
+  | Tap rush | 🕹️ arcade (Speed) | mash a big button for 8 s | taps / 40 |
+  | Pattern | 🧰 toolbox (Strength) | watch the bolts light up, repeat: 3 then 5 lights | correct taps / 8 |
+  | Whack | 🎱 pinball (Speed) | tap the 🔩 as they pop out of 9 holes, avoid the 💣 (−1) | points / 8 |
+- **Boosts** (score s from 0 to 1; below 0.2 the machine just sputters and gives nothing). Multiplier = 1 + max × (0.35 + 0.65 s),
+  duration = base + span × s:
+  | Boost | Multiplier | Duration | Cap | Applies to |
+  |---|---|---|---|---|
+  | ⚡ Speed | ×1.22 – ×1.45 | 20 – 80 s | 120 s | walking and item pickup speed |
+  | 💪 Strength | ×1.38 – ×1.80 | 15 – 60 s | 90 s | breaking/digging speed on **everything** that isn't an item: walls by tool and by hand, heavy objects, mounds, litter, slabs, buses, containers… |
+  | 🍀 Lucky | ×1.10 – ×1.20 | 30 – 90 s | 120 s | sell value of junk and goods |
+  Same boost again: the time is added up to the cap and the multiplier is the better of the two (never multiplied together). Different
+  boosts coexist but each only touches its own thing. Timers run in play time only: they pause while a mini-game or the page is
+  closed, so there is no offline gain.
+- **Limits:** each spot has a **5:00 cooldown** (play time) and **3 plays**, then it is worn out for the run. Pressing Play spends the
+  play (leaving mid-game doesn't refund it). 34 spots × 3 plays is a lot of option value, but a boost lasts seconds against jobs that
+  last minutes: a full 60 s Strength boost saves about 48 s on a 1,080 s hand-dug Barrier (4%).
+- **HUD:** a chip per active boost with its multiplier and a countdown (blinks under 8 s), under the area bar.
+- **Pacing check** (tools/pace-run.mjs, autoplay bot, sim minutes to Contempt Peak 85%; the bot plays a ready spot in its area within 16 m
+  when a boost is about to run out, scoring 0.7; bot-to-bot noise is about ±12%, so each condition was run 3-4 times):
+  tier I, no spots: 291 / 248 / 284 / 289 / 251 / 269 (mean 272); tier I with boosts: 221 / 254 / 238 / 227 (**mean 235, about 13% faster**);
+  tier II, every perk maxed, with the same boost policy: 302 / 311 / 300 / 299 (**mean 303, 29% slower than tier I with boosts**, and
+  slower than every tier I run). Notes: shift-notes/pn-*.txt, pm-*.txt. Making spots solid trapped the bot (+30% time), so they are walk-through.
+- **Prestige:** spot state and boosts reset with the contract (a new tier rolls a new layout). Not a perk and not scaled by tier.
+- **Save v6:** `spots['k:i'] = {u: plays, cd: play-time ready, seen}` and `boosts[id] = {m, left}`; v5 saves migrate with both empty.
+
 ## Old-save players
 The pre-rebuild game saved under `junkyard-save-v1`. It is never modified. On first boot of the new game, if that
 key exists, a one-off **💌 welcome letter** (after the enforcement notice) explains the rebuild, says the old save
@@ -278,7 +319,7 @@ points to the nearest built stretch of conveyor when your pack is full; a yellow
 `vetGift`, `stats.lifted`; v1 migrates by padding). Fields: cash, tools, shop/staff/stations, belt segments and speed, open
 areas, cleared blockers, cleared object ids per area, yields picked, loose items on the ground, pack, shop stock,
 items on the belt and in stations, letters seen, stats, position. The pre-rebuild save (`junkyard-save-v1`) is
-left untouched. Now **version 5**: v3→v4 added the 7-area arrays; v4→v5 adds `tier`, `badges`, `perks`, `prestiges`,
+left untouched. Now **version 6** (v5→v6 adds `spots` and `boosts`, both empty). Version 5: v3→v4 added the 7-area arrays; v4→v5 adds `tier`, `badges`, `perks`, `prestiges`,
 `runs` (tier 0, nothing earned, all progress kept) and `lifeEarned`.
 
 ## Roadmap (not built yet) — what's next
