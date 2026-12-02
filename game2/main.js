@@ -1,16 +1,18 @@
 // Junkyard Tycoon: Phase 1 (The Foothills, The Slopes, The Ridge) + Phase 2 (The Summit).
 // The yard climbs north in terraces. Junk never respawns; tools unlock what you can work on;
-// the conveyor brings the drop-off (hopper) to you, stations craft goods, your shop sells them.
+// drop junk on the conveyor anywhere along the built belt, stations craft goods, shops on the
+// right of every area sell them, and hire / trade characters live on the left.
 import * as THREE from '../vendor/three.module.min.js';
 import {
   ITEMS, OBJECTS, AREAS, HUB, RAMP_HALF, RAMP_LEN, PHASES, TOOLS, vacuumRadius, magnetRadius, BELT, STATIONS, STATION_MAX,
   stationTime, stationMult, stationBuffer, SHOP, STAFF, HAND, CUSTOMER, OFFLINE, cost,
+  sideLots, WAYSIDE,
 } from './config.js';
 import {
   mat, GEO, buildItem, buildPlayer, buildPerson, buildMoundObj, buildLitter, buildCarWreck, buildBale, buildBarrel,
   buildTrashWall, buildPileup, buildHopper, buildDepot, buildShop, buildMachine, buildStationPad, buildGovGate,
   buildExcavator, buildShovel, buildVacPack, buildHazmat, buildJunkMountain, buildPalm,
-  buildContainer, buildBeamStack, buildFallenCrane, buildMagnetCrane,
+  buildContainer, buildBeamStack, buildFallenCrane, buildMagnetCrane, buildKiosk, buildWayside,
 } from './meshes.js';
 import { audio, unlockAudio, sfx } from './audio.js';
 import { loadState, saveState, resetState, freezeSaves, migrate, sanitize, defaultState, readLegacy } from './save.js';
@@ -361,6 +363,84 @@ function syncRack() {
 syncRack();
 const shopCap = () => SH.shelves.value(shopL('shelves'));
 
+// Hub HQ shop plus a branch kiosk on the RIGHT of every area (shared stock).
+const shops = [{
+  id: 'hub', k: -1, y: 0, mesh: shop,
+  till: TILL, serve: SERVE_SPOT, queue: QUEUE,
+  spawn: { x: 34, z: 26.6 }, corner: { x: TILL.x + 3, z: 26.6 }, exitZ: 26.6,
+  ring: tillRing,
+}];
+const folk = [];
+function buildSideLots() {
+  for (let k = 0; k < AREAS.length; k++) {
+    const A = AREAS[k], L = sideLots(k), open = !!state.areas[k];
+    const mesh = buildKiosk();
+    mesh.position.set(L.shopX, A.y, L.shopZ);
+    mesh.rotation.y = -Math.PI / 2; // front (+z) faces west, into the yard
+    mesh.visible = open;
+    scene.add(mesh);
+    const till = { x: L.shopX - 1.85, z: L.shopZ };
+    const serve = { x: L.serveX, z: L.serveZ };
+    const queue = [0, 1, 2, 3].map(i => ({ x: serve.x, z: serve.z + 1.15 + i * 1.15 }));
+    const spawn = { x: serve.x, z: Math.min(A.z1 - 2.2, L.shopZ + 10) };
+    const ring = new THREE.Mesh(new THREE.RingGeometry(1.0, 1.25, 28), new THREE.MeshBasicMaterial({ color: 0xffd60a, transparent: true, opacity: 0.7 }));
+    ring.rotation.x = -Math.PI / 2;
+    ring.position.set(serve.x, A.y + 0.04, serve.z);
+    scene.add(ring);
+    const clerk = buildPerson({ shirt: 0x2a9d8f, legs: 0x264653, hat: 0xe76f51 });
+    clerk.position.set(till.x, A.y, till.z);
+    clerk.rotation.y = Math.PI / 2;
+    clerk.visible = false;
+    scene.add(clerk);
+    shops.push({ id: 'branch' + k, k, y: A.y, mesh, till, serve, queue, spawn, corner: spawn, exitZ: spawn.z, ring, clerk });
+    RECTS.push([L.shopX - 1.55, L.shopZ - 2.15, L.shopX + 1.55, L.shopZ + 2.15]);
+    RECTS.push([L.shopX - 2.2, L.shopZ - 1.15, L.shopX - 1.4, L.shopZ + 1.15]);
+
+    const camp = buildWayside();
+    camp.position.set(L.campX, A.y, L.campZ);
+    camp.visible = open;
+    scene.add(camp);
+    RECTS.push([L.campX - 1.5, L.campZ - 1.5, L.campX + 1.5, L.campZ + 1.5]);
+    const here = WAYSIDE.filter(w => w.k === k);
+    here.forEach((w, i) => {
+      const m = buildPerson({ shirt: w.shirt, legs: w.legs, hat: w.hat, hair: w.hair });
+      const fx = L.campX + 1.7, fz = L.campZ + (i === 0 ? -2.35 : 2.35);
+      m.position.set(fx, A.y, fz);
+      m.rotation.y = Math.PI / 2;
+      m.visible = open;
+      scene.add(m);
+      folk.push({ def: w, k, m, x: fx, z: fz, y: A.y, camp, cool: 0 });
+    });
+  }
+}
+
+function nudgeFromLots() {
+  for (const o of objs) {
+    const A = AREAS[o.k], L = sideLots(o.k);
+    let nx = o.x, hit = false;
+    if (o.x > A.x1 - 8.2 && Math.abs(o.z - L.shopZ) < 6) { nx = A.x1 - 8.7; hit = true; }
+    if (o.x < A.x0 + 8.2 && Math.abs(o.z - L.campZ) < 6) { nx = A.x0 + 8.7; hit = true; }
+    if (!hit) continue;
+    if (Math.abs(nx) < 2.5) nx = Math.sign(nx || 1) * 2.6;
+    o.x = nx;
+    o.mesh.position.set(o.x, heightAt(o.x, o.z), o.z);
+  }
+}
+
+function syncLots() {
+  for (const sh of shops) {
+    if (sh.k < 0) continue;
+    const open = !!state.areas[sh.k];
+    sh.mesh.visible = open;
+    if (sh.clerk) sh.clerk.visible = open && staffL('cashier') > 0;
+  }
+  for (const f of folk) {
+    const open = !!state.areas[f.k];
+    f.m.visible = open;
+    if (f.camp) f.camp.visible = open;
+  }
+}
+
 // colliders: rectangles [x0, z0, x1, z1] and circles [x, z, r]
 const RECTS = [
   [SHOP_POS.x - 3.5, SHOP_POS.z - 2.7, SHOP_POS.x + 3.5, SHOP_POS.z + 2.7],
@@ -368,6 +448,9 @@ const RECTS = [
   [SHOP_POS.x - 3.5, SHOP_POS.z + 3.05, SHOP_POS.x - 1.1, SHOP_POS.z + 3.75],
   [-3, DEPOT_Z, 3, DEPOT_Z + 3.6],
 ];
+buildSideLots();
+nudgeFromLots();
+syncLots();
 
 // ---------------------------------------------------------------- player + tool props
 const player = buildPlayer(); scene.add(player);
@@ -622,7 +705,7 @@ function updateWork(dt) {
   if (!target && blocked && (hintT <= 0 && blocked !== lastHinted || hintT <= -6)) {
     hintT = 2.5; lastHinted = blocked;
     if (blocked.kind === 'item') {
-      if (!fullHinted) { ui.toast('🎒 Pack full! Drop it at the ♻️ hopper'); sfx.full(); fullHinted = true; }
+      if (!fullHinted) { ui.toast('🎒 Pack full! Drop it on the ♻️ conveyor'); sfx.full(); fullHinted = true; }
     } else if (blocked.kind === 'blocker') {
       const t = needTool(blocked), d = defOf(blocked);
       if (!tool(t)) ui.toast(`${d.emoji} ${d.name}: tough by hand. A ${TOOL_ICON[t]} <b>${T[t].name}</b> is much faster.`);
@@ -689,7 +772,7 @@ function collect(o, byHand) {
   sfx.pickup(!!it.find);
   ui.float(it.emoji, new THREE.Vector3(P.x, P.y + 2.2, P.z), it.find ? 'rare' : 'item');
   syncStack();
-  if (packWeight() >= capacity() && !fullHinted) { fullHinted = true; ui.toast('🎒 Pack full! Drop it at the ♻️ hopper'); sfx.full(); }
+  if (packWeight() >= capacity() && !fullHinted) { fullHinted = true; ui.toast('🎒 Pack full! Drop it on the ♻️ conveyor'); sfx.full(); }
 }
 // vacuum pulls light junk into the pack
 // the crane magnet pulls metal junk of any weight
@@ -722,13 +805,16 @@ function beltItem(it, s) {
 }
 function rawBeltItem(t) { const I = ITEMS[t]; return { t, name: I.name, emoji: I.emoji, value: I.value, mat: I.mat || null, src: I.find ? 'find' : 'raw' }; }
 function placeBeltItem(b) { const z = beltEnd() + b.s; b.mesh.position.set(0, heightAt(0, z) + 0.58, z); }
+// Drop onto any built segment, including the hopper just north of beltEnd. Unbuilt belt (z < beltEnd) is ignored.
+function nearestBeltZ(z) { return Math.max(beltEnd() + 0.2, Math.min(DEPOT_Z - 0.15, z)); }
+function onBuiltBelt(x, z) { return Math.abs(x) < 2.55 && z >= beltEnd() - 1.15 && z <= DEPOT_Z + 0.7; }
+function dropPointNear(z) { const dz = nearestBeltZ(z); return { x: 1.5, z: dz, s: dz - beltEnd() }; }
 function updateHopper(dt) {
-  const d = Math.hypot(hopper.position.x - P.x, hopper.position.z - P.z);
   dropT -= dt;
-  if (d < 2.4 && state.pack.length && dropT <= 0) {
+  if (onBuiltBelt(P.x, P.z) && state.pack.length && dropT <= 0) {
     dropT = 0.07;
     const t = state.pack.shift();
-    beltItem(rawBeltItem(t), 0.3);
+    beltItem(rawBeltItem(t), nearestBeltZ(P.z) - beltEnd());
     state.stats.sold++;
     sfx.sell(state.stats.sold);
     syncStack();
@@ -794,12 +880,28 @@ function updateStations(dt) {
 const customers = [];
 let custTimer = 4, custUid = 0;
 const SHIRTS = [0xe63946, 0x3a86ff, 0x8338ec, 0xffbe0b, 0x2a9d8f, 0xf72585, 0x6a994e, 0xfb8500];
-const SPAWN = { x: 34, z: 26.6 }, CORNER = { x: TILL.x + 3, z: 26.6 };
 const markup = () => SH.display.value(shopL('display'));
+function openShops() { return shops.filter(sh => sh.k < 0 || state.areas[sh.k]); }
+function shopOf(c) { return c.shop || shops[0]; }
+function queued(sh) {
+  if (sh) return customers.filter(c => shopOf(c) === sh && (c.st === 'in' || c.st === 'wait'));
+  return customers.filter(c => c.st === 'in' || c.st === 'wait');
+}
+function playerAtTill() {
+  for (const sh of openShops()) if (Math.hypot(P.x - sh.serve.x, P.z - sh.serve.z) < 1.6) return sh;
+  return null;
+}
+function leavePath(c) {
+  const sh = shopOf(c);
+  if (sh.k < 0) return [{ x: c.x, z: sh.exitZ }, { x: sh.spawn.x, z: sh.exitZ }];
+  return [{ x: sh.spawn.x, z: sh.spawn.z }];
+}
 function spawnCustomer() {
+  const opts = openShops();
+  const sh = opts[Math.floor(Math.random() * opts.length)] || shops[0];
   const m = buildPerson({ shirt: SHIRTS[custUid % SHIRTS.length], legs: [0x264653, 0x1d3557, 0x495057][custUid % 3], hair: [0x4a2c1a, 0x111111, 0xe9c46a, 0x9c6644][custUid % 4] });
-  m.position.set(SPAWN.x, 0, SPAWN.z); scene.add(m);
-  customers.push({ id: custUid++, m, x: SPAWN.x, z: SPAWN.z, st: 'in', path: [CORNER], patience: CUSTOMER.patience, serve: 0, walkT: 0 });
+  m.position.set(sh.spawn.x, heightAt(sh.spawn.x, sh.spawn.z), sh.spawn.z); scene.add(m);
+  customers.push({ id: custUid++, m, x: sh.spawn.x, z: sh.spawn.z, st: 'in', path: sh.k < 0 ? [sh.corner] : [], patience: CUSTOMER.patience, serve: 0, walkT: 0, shop: sh });
 }
 function custWalk(c, tx, tz, dt) {
   const dx = tx - c.x, dz = tz - c.z, d = Math.hypot(dx, dz);
@@ -808,30 +910,30 @@ function custWalk(c, tx, tz, dt) {
   c.m.rotation.y = Math.atan2(dx, dz); c.walkT += dt * 9;
   return d - s < 0.05;
 }
-const queued = () => customers.filter(c => c.st === 'in' || c.st === 'wait');
 function updateCustomers(dt) {
   custTimer -= dt;
   if (custTimer <= 0) {
     custTimer = SH.ads.value(shopL('ads')) * rand(0.75, 1.25);
     if (state.stock.length > 0 && queued().length < CUSTOMER.maxQueue) spawnCustomer();
   }
-  const q = queued();
   const cashierT = staffL('cashier') ? SF.cashier.value(staffL('cashier')) : 0;
-  const playerAt = Math.hypot(P.x - SERVE_SPOT.x, P.z - SERVE_SPOT.z) < 1.6;
+  const at = playerAtTill();
   for (let i = customers.length - 1; i >= 0; i--) {
     const c = customers[i];
+    const sh = shopOf(c);
+    const q = queued(sh);
     let moving = false;
     if (c.st === 'in' || c.st === 'wait') {
-      const slot = QUEUE[Math.min(q.indexOf(c), QUEUE.length - 1)];
+      const slot = sh.queue[Math.min(Math.max(0, q.indexOf(c)), sh.queue.length - 1)];
       if (c.path.length) { moving = true; if (custWalk(c, c.path[0].x, c.path[0].z, dt)) c.path.shift(); }
-      else { moving = !custWalk(c, slot.x, slot.z, dt); if (!moving) { c.st = 'wait'; c.m.rotation.y = Math.PI; } }
+      else { moving = !custWalk(c, slot.x, slot.z, dt); if (!moving) { c.st = 'wait'; c.m.rotation.y = sh.k < 0 ? Math.PI : Math.PI / 2; } }
       c.patience -= dt * (state.stock.length ? 1 : 4);
       if (c.st === 'wait' && q[0] === c && state.stock.length) {
-        const t = Math.min(cashierT || 1e9, playerAt ? CUSTOMER.playerServe : 1e9);
+        const t = Math.min(cashierT || 1e9, at === sh ? CUSTOMER.playerServe : 1e9);
         if (t < 1e9) { c.serve += dt; if (c.serve >= t) sell(c); }
       }
       if (c.patience <= 0 && c.st !== 'out') {
-        c.st = 'out'; c.path = [{ x: c.x, z: 26.6 }, { x: SPAWN.x, z: 26.6 }]; state.stats.lost = (state.stats.lost || 0) + 1;
+        c.st = 'out'; c.path = leavePath(c); state.stats.lost = (state.stats.lost || 0) + 1;
         ui.float('😠', new THREE.Vector3(c.x, 2.6, c.z), 'item'); ui.setLabel('cust' + c.id, null, '');
       }
     } else if (c.st === 'out') {
@@ -841,16 +943,17 @@ function updateCustomers(dt) {
     const b = c.m.userData;
     if (moving) { const s = Math.sin(c.walkT); b.armL.rotation.x = s * 0.6; b.armR.rotation.x = -s * 0.6; b.body.position.y = Math.abs(s) * 0.05; }
     else { b.armL.rotation.x = b.armR.rotation.x = 0; b.body.position.y = 0; }
-    c.m.position.set(c.x, 0, c.z);
+    c.m.position.set(c.x, heightAt(c.x, c.z), c.z);
   }
 }
 function sell(c) {
   const i = Math.floor(Math.random() * state.stock.length);
   const it = state.stock.splice(i, 1)[0];
   const price = Math.round(it.value * markup());
-  earn(price, new THREE.Vector3(TILL.x, 2.8, TILL.z), it.src === 'find' ? 'rare' : 'cash');
+  const sh = shopOf(c);
+  earn(price, new THREE.Vector3(sh.till.x, sh.y + 2.8, sh.till.z), it.src === 'find' ? 'rare' : 'cash');
   sfx.cash(); state.stats.served++;
-  c.st = 'out'; c.path = [{ x: c.x, z: 26.6 }, { x: SPAWN.x, z: 26.6 }];
+  c.st = 'out'; c.path = leavePath(c);
   const crate = buildItem(it.src === 'find' ? it.t || 'watch' : 'goods'); crate.scale.setScalar(0.7); c.m.userData.carry.add(crate);
   ui.float(it.emoji, new THREE.Vector3(c.x, 2.4, c.z), 'item');
   ui.setLabel('cust' + c.id, null, '');
@@ -861,6 +964,7 @@ const cashier = buildPerson({ shirt: 0x2a9d8f, legs: 0x264653, hat: 0xe76f51 });
 const hands = [];
 function syncStaff() {
   cashier.visible = staffL('cashier') > 0;
+  syncLots();
   while (hands.length < staffL('hand')) {
     const m = buildPerson({ shirt: 0xff7b00, legs: 0x264653, hat: 0xffd60a }); scene.add(m);
     const h = { m, x: 2.5 + hands.length, z: 2, carry: [], st: 'seek', tgt: null, t: 0, stuck: 0, lx: 0, lz: 0, walkT: 0 };
@@ -904,10 +1008,11 @@ function updateHands(dt) {
       }
     }
     if (h.st === 'drop') {
-      tx = hopper.position.x + 1.4; tz = hopper.position.z;
-      if (Math.hypot(tx - h.x, tz - h.z) < 1.2) {
+      const dp = dropPointNear(h.z);
+      tx = dp.x; tz = dp.z;
+      if (Math.hypot(tx - h.x, tz - h.z) < 1.3) {
         tx = null;
-        for (const t of h.carry) { beltItem(rawBeltItem(t), 0.3 + Math.random() * 0.4); state.stats.sold++; }
+        for (const t of h.carry) { beltItem(rawBeltItem(t), dp.s + Math.random() * 0.3); state.stats.sold++; }
         h.carry = []; h.st = 'seek';
       }
     }
@@ -925,6 +1030,126 @@ function updateHands(dt) {
     while (ud.carry.children.length > h.carry.length) ud.carry.remove(ud.carry.children[ud.carry.children.length - 1]);
     while (ud.carry.children.length < h.carry.length) { const m = buildItem(h.carry[ud.carry.children.length]); m.scale.setScalar(0.5); m.position.y = ud.carry.children.length * 0.25; ud.carry.add(m); }
     h.m.position.set(h.x, heightAt(h.x, h.z), h.z);
+  }
+}
+
+// ---------------------------------------------------------------- wayside hire + trade (left of each area)
+// Trading is always worse than the proper craft + shop path, and never auto-fires just by walking past.
+function folkNear(f) { return Math.hypot(P.x - f.x, P.z - f.z) < 1.85; }
+function tradeBuy(f) {
+  if (!state.pack.length) { ui.toast(f.def.icon + ' Bring me something from your pack'); return false; }
+  const t = state.pack.shift();
+  const I = ITEMS[t];
+  const price = Math.round(I.value * f.def.rate);
+  earn(price, new THREE.Vector3(f.x, f.y + 2.4, f.z), I.find ? 'rare' : 'cash');
+  state.stats.sold++;
+  state.stats.traded = (state.stats.traded || 0) + 1;
+  syncStack();
+  ui.toast(`${f.def.icon} ${f.def.name.split(' ')[0]} paid $${fmt(price)} (×${f.def.rate} depot)`);
+  sfx.cash();
+  return true;
+}
+function tradeCraft(f) {
+  if (!state.pack.length) { ui.toast(f.def.icon + ' Bring me a pile of the same material'); return false; }
+  const counts = {};
+  for (const t of state.pack) {
+    const I = ITEMS[t];
+    if (!I.mat || I.find) continue;
+    counts[I.mat] = (counts[I.mat] || 0) + 1;
+  }
+  const mat = Object.keys(counts).sort((a, b) => counts[b] - counts[a])[0];
+  if (!mat) { ui.toast(f.def.icon + ' I only work raw junk, not finds'); return false; }
+  const stDef = STATIONS.find(st => st.mat === mat);
+  let value = 0, n = 0, last = null;
+  const keep = [];
+  for (const t of state.pack) {
+    const I = ITEMS[t];
+    if (I.mat === mat && !I.find && n < 4) { value += I.value; n++; last = t; }
+    else keep.push(t);
+  }
+  state.pack = keep;
+  const good = {
+    t: last, name: stDef ? stDef.out : 'Salvaged goods', emoji: stDef ? stDef.outEmoji : '📦',
+    value: Math.round(value * f.def.rate), src: stDef ? stDef.id : 'goods',
+  };
+  if (state.stock.length < shopCap()) {
+    state.stock.push(good); syncRack();
+    ui.toast(`${f.def.icon} ${n} ${mat} → ${good.emoji} ${good.name} ($${fmt(good.value)}) on the shelves`);
+  } else {
+    earn(good.value, new THREE.Vector3(f.x, f.y + 2.4, f.z), 'cash');
+    ui.toast(`${f.def.icon} Shelves are full — sold the goods at scrap ($${fmt(good.value)})`);
+  }
+  state.stats.crafted++;
+  state.stats.traded = (state.stats.traded || 0) + 1;
+  syncStack();
+  sfx.buy();
+  burst(f.x, f.y + 1.4, f.z, 10, [0x2a9d8f, 0xffd60a], 2.5);
+  return true;
+}
+function tradePawn(f) {
+  let i = state.pack.findIndex(t => ITEMS[t].find);
+  let it = null, from = '';
+  if (i >= 0) {
+    const t = state.pack.splice(i, 1)[0];
+    const I = ITEMS[t];
+    it = { t, name: I.name, emoji: I.emoji, value: I.value, src: 'find' };
+    from = 'pack';
+    syncStack();
+  } else if (state.stock.length) {
+    it = state.stock.pop();
+    from = 'shelf';
+    syncRack();
+  }
+  if (!it) { ui.toast(f.def.icon + ' Bring a rare find, or have a shop good on the shelves'); return false; }
+  const price = Math.round(it.value * f.def.rate);
+  earn(price, new THREE.Vector3(f.x, f.y + 2.4, f.z), it.src === 'find' ? 'rare' : 'cash');
+  state.stats.traded = (state.stats.traded || 0) + 1;
+  ui.toast(`${f.def.icon} Pawned ${it.emoji} ${it.name} for $${fmt(price)} (×${f.def.rate}, from the ${from})`);
+  sfx.cash();
+  return true;
+}
+function hireFolk(f) {
+  const id = f.def.hire;
+  const lv = staffL(id);
+  const st = SF[id];
+  if (lv >= st.max) { ui.toast(`${f.def.icon} ${st.name} crew is already maxed`); return false; }
+  const price = priceOf('staff', id);
+  if (price == null) return false;
+  if (state.cash < price) { ui.shakeCash(); ui.toast(`Need $${fmt(price)} to hire`); sfx.error(); return false; }
+  const ok = buy('staff', id);
+  if (ok) ui.toast(`${f.def.icon} ${lv ? 'Trained' : 'Hired'} ${f.def.name.split(' ')[0]} — ${st.name} Lv ${staffL(id)}`);
+  return ok;
+}
+function talkFolk(f) {
+  if (f.cool > 0) return false;
+  const w = f.def;
+  let ok = false;
+  if (w.role === 'hire') ok = hireFolk(f);
+  else if (w.role === 'buy') ok = tradeBuy(f);
+  else if (w.role === 'craft') ok = tradeCraft(f);
+  else if (w.role === 'pawn') ok = tradePawn(f);
+  if (ok) f.cool = 0.35;
+}
+function folkPrompt(f) {
+  const w = f.def;
+  if (w.role === 'hire') {
+    const id = w.hire, st = SF[id], lv = staffL(id);
+    if (lv >= st.max) return `${w.icon} <b>${w.name}</b><br>${st.name} crew maxed`;
+    const price = priceOf('staff', id);
+    return `${w.icon} <b>${w.name}</b><br>${lv ? 'Train' : 'Hire'} ${st.name} — $${fmt(price)}`;
+  }
+  if (w.role === 'buy') return `${w.icon} <b>${w.name}</b><br>Sells your pack at ×${w.rate} depot — tap to trade`;
+  if (w.role === 'craft') return `${w.icon} <b>${w.name}</b><br>Crafts matching junk at ×${w.rate} — tap to trade`;
+  if (w.role === 'pawn') return `${w.icon} <b>${w.name}</b><br>Pawns finds & shop goods at ×${w.rate} — tap to trade`;
+  return `${w.icon} <b>${w.name}</b>`;
+}
+function updateFolk(dt) {
+  for (const f of folk) {
+    if (f.cool > 0) f.cool -= dt;
+    const ud = f.m.userData;
+    const t = performance.now() / 1000 + f.x;
+    f.m.position.y = f.y + Math.sin(t * 2) * 0.03;
+    if (ud.body) ud.body.rotation.y = Math.sin(t * 0.6) * 0.15;
   }
 }
 
@@ -956,6 +1181,8 @@ function openArea(k) {
   if (gates[k]) gates[k].userData.opening = 0;
   letter(AREAS[k].id === 'slopes' ? 'slopes' : AREAS[k].id === 'ridge' ? 'ridge' : 'summit');
   sfx.levelup(); burst(0, AREAS[k].y + 2, RAMPS[k].zTop, 40, [0xe63946, 0xffffff, 0x1d3557], 6);
+  syncLots();
+  ui.toast('🏪 A shop opened on the right — traders and hireable help are on the left.');
 }
 function phaseDone(n) { return n === 1 ? !!state.phaseDone : n === 2 ? !!state.phase2Done : false; }
 function certInfo(n) {
@@ -984,7 +1211,7 @@ function buy(act, id, quiet) {
   if (state.cash < price) { if (!quiet) { sfx.error(); ui.shakeCash(); } return false; }
   state.cash -= price;
   if (act === 'tool') { state.tools[id] = tool(id) + 1; syncProps(); if (state.tools[id] === 1 && T[id].tier == null) ui.toast(`${T[id].icon} <b>${T[id].name}</b> unlocked!`); }
-  else if (act === 'seg') { const si = segInfo(); state.segs[si.k]++; rebuildBelt(); ui.toast('🛤️ Conveyor extended: the ♻️ hopper moved closer!'); }
+  else if (act === 'seg') { const si = segInfo(); state.segs[si.k]++; rebuildBelt(); ui.toast('🛤️ Conveyor extended — drop junk anywhere along the new stretch'); }
   else if (act === 'speed') state.beltSpeed++;
   else if (act === 'station') { state.stations[id] = (state.stations[id] || 0) + 1; syncStations(); }
   else if (act === 'shop') { state.shop[id] = shopL(id) + 1; syncRack(); if (id === 'shelves') shelfHinted = false; }
@@ -1097,13 +1324,37 @@ function updateLabels() {
       ui.setLabel('st' + st.def.id, new THREE.Vector3(st.x, 1.4, st.z), `${st.def.icon} ${st.def.name}<br>${lock ? '🔒' : '$' + fmt(price)}`, !lock && state.cash >= price ? 'go small' : 'small', () => ui.openStore('belt', 'st-' + st.def.id));
     } else ui.setLabel('st' + st.def.id, null, '');
   }
-  ui.setLabel('hopper', state.stats.sold < 3 || state.pack.length && packWeight() >= capacity() ? new THREE.Vector3(hopper.position.x, hopper.position.y + 3.3, hopper.position.z) : null, '♻️ Drop junk here', 'go');
-  const q = queued();
-  const needServe = q.length && !staffL('cashier') && state.stock.length;
-  ui.setLabel('till', needServe ? new THREE.Vector3(SERVE_SPOT.x, 2.4, SERVE_SPOT.z) : null, `🛎️ ${q.length} customer${q.length > 1 ? 's' : ''}: stand here to serve`, 'go small', () => {});
-  tillRing.visible = !!needServe || Math.hypot(P.x - SERVE_SPOT.x, P.z - SERVE_SPOT.z) < 6;
-  for (const c of q) {
-    if (c.st === 'wait') ui.setLabel('cust' + c.id, new THREE.Vector3(c.x, 2.5, c.z), `<span class="pat" style="--p:${Math.max(0, c.patience / CUSTOMER.patience)}"></span>`, 'bubble');
+  const showDrop = state.stats.sold < 3 || (state.pack.length && packWeight() >= capacity());
+  if (showDrop) {
+    const along = onBuiltBelt(P.x, P.z) || (state.pack.length && Math.abs(P.x) < 5 && P.z >= beltEnd() - 2 && P.z <= DEPOT_Z + 1);
+    const dz = along ? nearestBeltZ(P.z) : hopper.position.z;
+    const dy = heightAt(0, dz) + 3.3;
+    ui.setLabel('hopper', new THREE.Vector3(0, dy, dz), along ? '♻️ Drop junk on the conveyor' : '♻️ Drop junk on the conveyor (anywhere along the belt)', 'go');
+  } else ui.setLabel('hopper', null, '');
+  for (const sh of shops) {
+    const open = sh.k < 0 || state.areas[sh.k];
+    const q = open ? queued(sh) : [];
+    const needServe = open && q.length && !staffL('cashier') && state.stock.length;
+    const close = open && Math.hypot(P.x - sh.serve.x, P.z - sh.serve.z) < 8;
+    ui.setLabel('till-' + sh.id, needServe ? new THREE.Vector3(sh.serve.x, sh.y + 2.4, sh.serve.z) : null,
+      `🛎️ ${q.length} customer${q.length > 1 ? 's' : ''} — stand here to serve`, 'go small', () => {});
+    if (sh.ring) sh.ring.visible = !!(needServe || close);
+    if (open) {
+      const y = sh.y + (sh.k < 0 ? 4.4 : 3.6);
+      if (Math.hypot(P.x - (sh.mesh.position.x), P.z - (sh.k < 0 ? SHOP_POS.z : sh.mesh.position.z)) < 11)
+        ui.setLabel('shop-' + sh.id, new THREE.Vector3(sh.k < 0 ? SHOP_POS.x : sh.mesh.position.x, y, sh.k < 0 ? SHOP_POS.z : sh.mesh.position.z),
+          sh.k < 0 ? '🏪 Junk & Treasure' : '🏪 Shop', 'small');
+      else ui.setLabel('shop-' + sh.id, null, '');
+    } else ui.setLabel('shop-' + sh.id, null, '');
+  }
+  for (const c of queued()) {
+    if (c.st === 'wait') ui.setLabel('cust' + c.id, new THREE.Vector3(c.x, heightAt(c.x, c.z) + 2.5, c.z), `<span class="pat" style="--p:${Math.max(0, c.patience / CUSTOMER.patience)}"></span>`, 'bubble');
+  }
+  for (const f of folk) {
+    if (!state.areas[f.k]) { ui.setLabel('folk-' + f.def.id, null, ''); continue; }
+    if (folkNear(f) || Math.hypot(P.x - f.x, P.z - f.z) < 6) {
+      ui.setLabel('folk-' + f.def.id, new THREE.Vector3(f.x, f.y + 2.55, f.z), folkPrompt(f), folkNear(f) ? 'go small' : 'small', () => talkFolk(f));
+    } else ui.setLabel('folk-' + f.def.id, null, '');
   }
 }
 
@@ -1233,7 +1484,8 @@ function updateGuides(dt) {
   const full = state.pack.length && packWeight() >= capacity();
   arrowPivot.visible = !!full;
   if (full) {
-    const [wx, wz] = waypoint(P.x, P.z, hopper.position.x, hopper.position.z);
+    const dp = dropPointNear(P.z);
+    const [wx, wz] = waypoint(P.x, P.z, 0, P.z < beltEnd() - 2 ? hopper.position.z : dp.z);
     arrowPivot.position.set(P.x, P.y + 0.07, P.z); arrowPivot.rotation.y = Math.atan2(wx - P.x, wz - P.z);
     arrow.position.z = 1.6 + Math.sin(performance.now() / 150) * 0.15;
   }
@@ -1292,10 +1544,14 @@ function botThink(dt) {
   let tx = null, tz = null;
   const full = state.pack.length && (packWeight() >= capacity());
   const q = queued();
-  if (!staffL('cashier') && q.length && state.stock.length && (bot.serving || (q.length >= 2 && P.z > -25))) { bot.serving = true; tx = SERVE_SPOT.x; tz = SERVE_SPOT.z; }
+  if (!staffL('cashier') && q.length && state.stock.length && (bot.serving || (q.length >= 2 && P.z > -25))) {
+    bot.serving = true;
+    const sh = (q[0] && shopOf(q[0])) || playerAtTill() || shops[0];
+    tx = sh.serve.x; tz = sh.serve.z;
+  }
   else bot.serving = false;
   if (tx == null) {
-    if (full) { tx = hopper.position.x + 1.5; tz = hopper.position.z; }
+    if (full) { const dp = dropPointNear(P.z); tx = dp.x; tz = P.z < beltEnd() - 2 ? hopper.position.z : dp.z; }
     else {
       if (!bot.tgt || bot.tgt.dead || !workable(bot.tgt) || (bot.tgt.kind !== 'blocker' && !objs.includes(bot.tgt))) {
         const now = state.t;
@@ -1304,8 +1560,8 @@ function botThink(dt) {
         bot.stuck = 0;
       }
       if (bot.tgt) { tx = bot.tgt.x; tz = bot.tgt.kind === 'blocker' ? bot.tgt.z + 1.6 : bot.tgt.z; if (distTo(bot.tgt) < REACH * 0.8) { tx = null; } }
-      else if (state.pack.length) { tx = hopper.position.x + 1.5; tz = hopper.position.z; }
-      else { tx = SERVE_SPOT.x; tz = SERVE_SPOT.z; } // nothing to do: go mind the shop
+      else if (state.pack.length) { const dp = dropPointNear(P.z); tx = dp.x; tz = P.z < beltEnd() - 2 ? hopper.position.z : dp.z; }
+      else { const sh = openShops()[0] || shops[0]; tx = sh.serve.x; tz = sh.serve.z; } // nothing to do: go mind the shop
     }
   }
   if (tx == null) { bot.mx = bot.mz = 0; return; }
@@ -1343,6 +1599,7 @@ function step(dt) {
   updateStations(dt);
   updateCustomers(dt);
   updateHands(dt);
+  updateFolk(dt);
   state.cash += allowance() * dt; state.totalEarned += allowance() * dt;
   updateStory(dt);
   if (AUTOPLAY) botMilestones();
@@ -1367,7 +1624,14 @@ function render(dt) {
   if (tapT < 1) { tapT += dt * 2; tapMarker.material.opacity = 0.8 * (1 - tapT); tapMarker.scale.setScalar(1 + tapT); }
   const tNow = performance.now() / 1000;
   hopper.userData.sign.position.y = 2.3 + Math.sin(tNow * 3) * 0.15; hopper.userData.sign.rotation.y += dt * 2;
-  hopperRing.position.set(hopper.position.x, hopper.position.y + 0.04, hopper.position.z); hopperRing.material.opacity = state.pack.length ? 0.6 + Math.sin(tNow * 6) * 0.3 : 0.35;
+  if (state.pack.length && Math.abs(P.x) < 5.5 && P.z >= beltEnd() - 2 && P.z <= DEPOT_Z + 1.2) {
+    const z = nearestBeltZ(P.z);
+    hopperRing.position.set(0, heightAt(0, z) + 0.06, z);
+    hopperRing.material.opacity = onBuiltBelt(P.x, P.z) ? 0.7 + Math.sin(tNow * 6) * 0.28 : 0.4;
+  } else {
+    hopperRing.position.set(hopper.position.x, hopper.position.y + 0.04, hopper.position.z);
+    hopperRing.material.opacity = state.pack.length ? 0.5 : 0.3;
+  }
   depot.userData.sign.rotation.y += dt;
   for (let k = 1; k < gates.length; k++) { const bar = gates[k].userData.bar; const tgt = state.areas[k] ? 1.45 : 0; bar.rotation.z += (tgt - bar.rotation.z) * Math.min(1, dt * 3); }
   for (const o of objs) if (o.mesh.userData.glow) { o.mesh.userData.glow.scale.setScalar(1 + Math.sin(tNow * 4) * 0.15); }
@@ -1400,8 +1664,10 @@ if ('serviceWorker' in navigator && location.protocol === 'https:' && !AUTOPLAY)
 
 // ---------------------------------------------------------------- debug / test hooks
 window.__game = {
-  state, P, objs, blockers, beltItems, customers, hands, stations, AREA_GEN, botLog, milestone: () => milestone,
+  state, P, objs, blockers, beltItems, customers, hands, stations, shops, folk, AREA_GEN, botLog, milestone: () => milestone,
   buy, priceOf, areaPct, segInfo, permitInfo, step, save, freezeSaves, ui, workRate, openArea, walkable, needTool, tool, capacity, packWeight,
+  onBuiltBelt, nearestBeltZ, dropPointNear, talkFolk, sideLots, WAYSIDE,
+  solidAt: (x, z) => { const [px, pz] = pushOut(x, z, 0, 0); return Math.hypot(px - x, pz - z) > 0.08; },
   give: n => { state.cash += n; ui.refresh(true); },
   teleport: (x, z) => { P.x = x; P.z = z; P.y = heightAt(x, z); camY = P.y; camera.position.set(x + CAM_OFFSET.x, P.y + CAM_OFFSET.y, z + CAM_OFFSET.z); },
   clearArea: (k, frac = 1) => { // test helper: clears a fraction of an area instantly

@@ -17,12 +17,12 @@ blocker, permits, the hazmat warning, the bond notice, and the Phase 1 certifica
 1. Walk up to junk. Work happens automatically while you're in reach (a progress ring shows the tool).
 2. **Bare hands carry 1 item.** Carrying upgrades add space, and heavy items (TV 3, fridge 4, engine 5) take more.
    With an empty pack you can always lift one item, however heavy.
-3. Drop items in the ♻️ **hopper** at the end of the conveyor. The belt carries them to the depot.
+3. Drop items on the ♻️ **conveyor anywhere along the built belt** (not only at the hopper). The belt carries them to the depot.
 4. **Crafting stations** on the belt pull in matching materials and output better products.
 5. Raw junk turns into cash at the depot. **Goods and valuable finds go to your shop shelves**, and customers buy
    them at a markup.
 6. **Nothing respawns.** Every area has a fixed, seeded layout. Clearance % is what you've removed.
-7. Spend money on tools (to reach new kinds of junk), the conveyor (to bring the hopper to you), stations,
+7. Spend money on tools (to reach new kinds of junk), the conveyor (to bring the belt into the yard), stations,
    the shop, staff, and tools (the walls are what you climb).
 
 ## The three areas (terraces climbing north)
@@ -100,6 +100,9 @@ The gate is the wall itself (Trash Wall, Wreck Pile-up, Fallen Crane):
 - The belt runs north from the depot (z 19.7) along x = 0. Each **segment** moves the hopper 5 m further in:
   8 segments in the Foothills ($20 × 1.16ⁿ), 10 in the Slopes ($120 × 1.16ⁿ, after the Trash Wall),
   10 in the Ridge ($400 × 1.16ⁿ). It climbs the ramps with the terrain.
+- You can **drop your pack onto any built segment**, not only the green hopper at the north end. Items land
+  at that point and ride south through any stations still ahead (dropping after a station skips it). You cannot
+  drop on unbuilt belt past the hopper. Yard hands use the nearest built point too.
 - **Belt speed**: 1.0 m/s, +0.45 per level ($40 × 1.8ⁿ, max 10).
 - **Stations** (in the yard entrance, on the belt). Items of a matching material are pulled in if there's buffer
   space (2 + 2×level), processed in 3.2 × 0.8^(L−1) s and put back on the belt worth value × (mult + 0.3×(L−1)).
@@ -122,7 +125,17 @@ All stations ×1.9 per level, max level 6.
 - **Serving:** without a cashier you must stand on the yellow ring by the till (0.9 s per sale).
   🧑‍💼 Cashier ($300 × 2.2ⁿ) serves automatically (2.4 s × 0.8^(L−1)).
 - 👷 **Yard Hands** ($600 × 2.4ⁿ, max 4) collect light loose junk (weight ≤ 3) anywhere you've opened and carry
-  it to the hopper.
+  it to the nearest built stretch of conveyor.
+- A **branch shop** sits on the **right** (east) of every area, so a till stays in view as you climb. Branches
+  share the same stock. Customers may visit any open branch. A hired cashier serves every till; without one
+  you can stand at any branch to serve.
+- A **wayside camp** sits on the **left** (west) of every area, with distinct characters you can hire or trade
+  with (stand close and tap their name — walking past does not auto-sell):
+  - Foothills: **Pip** buys pack junk at ×1.15 depot (less than shop markup or stations); **Ned** hires as a Yard Hand at the normal staff price.
+  - Slopes: **Greta** crafts matching junk into goods at ×2 (stations pay ×2.5–3); **Mina** hires as the Cashier at the normal staff price.
+  - Ridge: **Cora** pawns a find or shop good instantly at ×1.25 (shop markup starts at ×1.5); **Brick** hires as another Yard Hand.
+  - Summit: **Ivo** buys pack junk at ×1.2; **Lila** hires as a Yard Hand.
+  Hiring uses the same `staff` prices as 🛒 Shop → Staff. Trading is convenient when the belt is a long walk, but it is always worse than crafting + selling in your shop, and cannot print infinite money.
 
 ## Income safety: council allowance
 The only renewable income is a small allowance: $0.40/s (Foothills), $1/s (Slopes open), $3/s (Ridge open).
@@ -151,7 +164,7 @@ Tuning history (`shift-notes/pace-run*.txt`): early runs stalled for 20–60 min
 Drag anywhere for a floating joystick, or tap to walk there. HUD: cash, pack space, area name + clearance %,
 allowance rate, shop chip (stock / waiting customers; glows when you need to serve), objective card (tap to open
 the right Upgrades tab). World labels on gates, blockers, unbuilt station pads and the till. A green ground arrow
-points to the hopper when your pack is full; a yellow arrow points to the nearest workable junk when it's far.
+points to the nearest built stretch of conveyor when your pack is full; a yellow arrow points to the nearest workable junk when it's far.
 
 ## Saves
 `localStorage['junkyard-yard-v1']`, version 2 (v2 adds the 4th area to every per-area array, `phase2Done`,
@@ -171,6 +184,7 @@ left untouched.
 
 ## Testing
 - `node tools/gate-test.mjs [port] [base]`: 26 checks for the no-permit walls, a $0 cleared-area softlock, pack HUD, and v2→v3 save migration (root and `/junkyard-tycoon/`).
+- `node tools/lots-test.mjs [port] [base]`: drop-anywhere on the built belt, no drop on unbuilt belt, right-side shops, left-side hire/trade (rates and staff prices), at 390×844.
 - `node tools/v2-test.mjs [port] [base]`: 18 functional checks at 390×844 (touch joystick, 1-item limit, hopper
   → belt → cash, no respawn, wall/vacuum gating, kiln crafting, cashier sales, save/reload). Passes at `/`
   and `/junkyard-tycoon/`.
