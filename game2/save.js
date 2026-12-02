@@ -10,6 +10,7 @@ import { SAVE_KEY, SAVE_VERSION, ITEMS, AREAS, STATIONS, OLD_PERMIT_PRICES } fro
 //   next area if its wall was already cleared (so a stuck $0 player can walk through).
 //   v4 (2026-12-02): Phase 3 adds three areas above the Summit (7 in total). sanitize() pads every area
 //   array (areas/blockers/cleared/yp/segs) so money, tools, staff, open areas and belt are all kept.
+//   v5 (2026-12-02): prestige. tier 0, no Merit Badges, no perks; everything else is kept.
 export function defaultState() {
   return {
     v: SAVE_VERSION, cash: 0, totalEarned: 0,
@@ -18,6 +19,8 @@ export function defaultState() {
     cleared: AREAS.map(() => []), yp: AREAS.map(() => 0), loose: [], pack: [], stock: [], belt: [],
     story: 0, letters: [], phaseDone: false, phase2Done: false, stats: { picked: 0, sold: 0, served: 0, crafted: 0, finds: 0, dug: 0, lost: 0 }, t: 0,
     lastSeen: 0, muted: false, pos: null, legacySeen: false, vetGift: 0, permitRefund: 0, permitRefunded: false,
+    // prestige (v5): difficulty tier (0 = first contract), Merit Badges, permanent perks, finished contracts
+    tier: 0, badges: 0, perks: {}, prestiges: 0, runs: [], lifeEarned: 0,
   };
 }
 export function migrate(s) {
@@ -40,12 +43,13 @@ export function migrate(s) {
     }
   }
   if (from < 4) { s.migratedV4 = true; } // v3 -> v4: new area arrays are padded by sanitize(); nothing is reset
+  if (from < 5) { s.tier = 0; s.badges = 0; s.perks = {}; s.prestiges = 0; s.runs = []; } // v4 -> v5: prestige starts at tier 0
   s.v = SAVE_VERSION; return s;
 }
 export function sanitize(s) {
   const d = defaultState();
   const out = { ...d, ...s };
-  for (const k of ['tools', 'shop', 'staff', 'stations']) out[k] = s[k] && typeof s[k] === 'object' ? { ...s[k] } : {};
+  for (const k of ['tools', 'shop', 'staff', 'stations', 'perks']) out[k] = s[k] && typeof s[k] === 'object' ? { ...s[k] } : {};
   out.stats = { ...d.stats, ...(s.stats || {}) };
   out.areas = d.areas.map((v, i) => !!(s.areas && s.areas[i]) || v);
   out.blockers = d.blockers.map((_, i) => !!(s.blockers && s.blockers[i]));
@@ -58,7 +62,11 @@ export function sanitize(s) {
   out.belt = Array.isArray(s.belt) ? s.belt.filter(x => x && isFinite(x.s) && isFinite(x.value)) : [];
   out.letters = Array.isArray(s.letters) ? s.letters : [];
   out.phaseDone = !!s.phaseDone; out.phase2Done = !!s.phase2Done; out.legacySeen = !!s.legacySeen; out.permitRefunded = !!s.permitRefunded;
-  for (const k of ['cash', 'totalEarned', 'beltSpeed', 'story', 't', 'vetGift', 'permitRefund']) if (!isFinite(out[k]) || out[k] < 0) out[k] = 0;
+  out.tier = Number.isInteger(s.tier) && s.tier >= 0 ? Math.min(s.tier, 50) : 0;
+  out.badges = Number.isInteger(s.badges) && s.badges >= 0 ? s.badges : 0;
+  out.prestiges = Number.isInteger(s.prestiges) && s.prestiges >= 0 ? s.prestiges : 0;
+  out.runs = Array.isArray(s.runs) ? s.runs.slice(-20) : [];
+  for (const k of ['cash', 'totalEarned', 'beltSpeed', 'story', 't', 'vetGift', 'permitRefund', 'lifeEarned']) if (!isFinite(out[k]) || out[k] < 0) out[k] = 0;
   for (const st of STATIONS) if (out.stations[st.id] != null && !(out.stations[st.id] >= 0)) delete out.stations[st.id];
   return out;
 }

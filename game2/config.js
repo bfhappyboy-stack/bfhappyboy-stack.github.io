@@ -3,7 +3,7 @@
 // The yard climbs NORTH: each area is a terrace higher than the one before.
 
 export const SAVE_KEY = 'junkyard-yard-v1';
-export const SAVE_VERSION = 4;
+export const SAVE_VERSION = 5;
 
 // ---- Loose items (things you carry) ---------------------------------------------------
 // value $, weight (pack units), mat = crafting-station input, find = valuable (goes to your shop)
@@ -383,3 +383,53 @@ export const WAYSIDE = [
 export const OFFLINE = { efficiency: 0.5, maxHours: 6, minSeconds: 60 };
 
 export function cost(u, level) { return Math.ceil(u.base * Math.pow(u.growth, level)); }
+
+// ---------------------------------------------------------------- prestige: new contracts (2026-12-02)
+// After Contempt Peak is (nearly) clean, the Ministry offers a NEW CONTRACT: the same 7-area mountain, refilled,
+// at a higher difficulty tier. Tier t (0 = first contract) scales the whole run so it is HARDER, not a speedrun:
+// prices climb faster than item values, there is more junk, walls and heavy objects take longer.
+// Merit Badges buy small, capped, mostly quality-of-life perks that never outweigh the next tier's difficulty.
+export const PRESTIGE = {
+  area: 6, clear: 0.85,                                  // Contempt Peak 85% cleared
+  priceMult: t => 1 + 0.4 * t,                           // every tool / station / shop / staff / belt / bond price
+  valueMult: t => 1 + 0.1 * t,                           // every junk item and find value (and barrel bounties)
+  junkMult: t => 1 + 0.2 * Math.min(t, 3),               // loose junk per area (capped at tier 3 for phone performance)
+  heavyMult: t => 1 + 0.1 * Math.min(t, 3),              // mounds, litter, barrels, wrecks, containers, slabs, heaps, buses
+  wallMult: t => 1 + 0.3 * t,                            // wall work, by hand and with the tool
+  workMult: t => 1 + 0.12 * t,                           // time to pick up an item / break a heavy object
+  // Merit Badges for signing: 4 + 10 x whole-yard cleared fraction (rounded) + 2 x current tier + 1 per bond certified
+  badges: (yardPct, tier, bonds) => 4 + Math.round(10 * Math.max(0, Math.min(1, yardPct))) + 2 * tier + bonds,
+};
+export const ROMAN = n => ['I', 'II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII', 'IX', 'X'][n - 1] || String(n);
+export const PERKS = [
+  { id: 'haggler', icon: '💰', name: 'Haggler', desc: 'Junk at the depot and goods in your shop sell for a little more.',
+    cost: [3, 5, 8], max: 3, value: l => 1 + 0.04 * l, fmt: v => '+' + Math.round((v - 1) * 100) + '% sell value' },
+  { id: 'belt', icon: '⏩', name: 'Head-Start Belt', desc: 'Start each new contract with Belt Speed Lv 1.',
+    cost: [2], max: 1, value: l => l, fmt: v => (v ? 'Belt Speed Lv 1 at start' : 'Belt Speed Lv 0 at start') },
+  { id: 'cushion', icon: '💵', name: 'Rainy-Day Fund', desc: 'A small cash cushion at the start of each contract.',
+    cost: [2, 3, 4], max: 3, value: l => 100 * l, fmt: v => '$' + v + ' start cash' },
+  { id: 'callous', icon: '✋', name: 'Calloused Hands', desc: 'Dig through walls by hand slightly faster.',
+    cost: [4, 6], max: 2, value: l => 1 - 0.05 * l, fmt: v => '−' + Math.round((1 - v) * 100) + '% hand-dig time' },
+  { id: 'friends', icon: '🤝', name: 'Old Friends', desc: 'Wayside traders give you a slightly better rate (still below stations and your shop).',
+    cost: [3, 5], max: 2, value: l => 0.05 * l, fmt: v => '+' + v.toFixed(2) + ' trade rate' },
+  { id: 'goldhat', icon: '👷', name: 'Golden Hard Hat', desc: 'Cosmetic: a gold hard hat that stays with you.',
+    cost: [1], max: 1, value: l => l, fmt: v => (v ? 'worn' : 'not owned') },
+  { id: 'vest', icon: '🦺', name: 'Ministry Hi-Vis', desc: 'Cosmetic: the Ministry\'s blue contractor vest.',
+    cost: [1], max: 1, value: l => l, fmt: v => (v ? 'worn' : 'not owned') },
+];
+// Apply a difficulty tier to the shared definitions (called once at startup, before the yard is generated).
+export function applyTier(t) {
+  if (!(t > 0)) return;
+  const pm = PRESTIGE.priceMult(t), vm = PRESTIGE.valueMult(t), wm = PRESTIGE.wallMult(t), om = PRESTIGE.workMult(t);
+  for (const u of [...TOOLS, ...SHOP, ...STAFF, BELT.speed]) u.base = Math.ceil(u.base * pm);
+  for (const st of STATIONS) st.cost = Math.ceil(st.cost * pm);
+  BELT.segBase = BELT.segBase.map(v => Math.ceil(v * pm));
+  BELT.catchup = BELT.catchup.map(v => Math.ceil(v * pm));
+  for (const ph of PHASES) ph.bond = Math.ceil(ph.bond * pm / 1000) * 1000;
+  for (const it of Object.values(ITEMS)) it.value = Math.round(it.value * vm);
+  for (const o of Object.values(OBJECTS)) {
+    if (o.blocker) { o.work *= wm; o.handWork = (o.handWork || 240) * wm; }
+    else if (o.work) o.work *= om;
+    if (o.bounty) o.bounty = Math.round(o.bounty * vm);
+  }
+}

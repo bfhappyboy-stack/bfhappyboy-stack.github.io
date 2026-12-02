@@ -197,3 +197,10 @@ button { font: inherit; border: 0; cursor: pointer; touch-action: manipulation; 
 #loading { position: fixed; inset: 0; background: #a8dcf0; display: flex; flex-direction: column; align-items: center; justify-content: center; font-size: 26px; font-weight: 900; color: #1b263b; transition: opacity .4s; }
 #loading small { font-size: 14px; font-weight: 700; opacity: .7; margin-top: 8px; }
 #loading.done { opacity: 0; pointer-events: none; }
+
+/* prestige (2026-12-02) */
+.tier-chip { flex: none; margin-right: 6px; padding: 1px 7px; border-radius: 999px; background: #1d3557; color: #ffd60a; font-weight: 800; font-size: 11px; letter-spacing: .02em; }
+.card.prestige { border-color: #ffd60a; }
+.prestige-confirm { font-size: 13px; line-height: 1.45; }
+.prestige-confirm label.ack { display: flex; gap: 8px; align-items: center; margin-top: 10px; padding: 8px; border-radius: 10px; background: #fff3cd; font-weight: 700; }
+.prestige-confirm label.ack input { width: 22px; height: 22px; flex: none; }
