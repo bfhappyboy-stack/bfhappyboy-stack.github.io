@@ -1,5 +1,40 @@
 # Changelog: Junkyard Tycoon
 
+## 2026-12-02 (afternoon shift): controls, customer wishes, HUD polish
+
+### Fixed
+- **Tapping near the yard-entrance station pads no longer pops Upgrades open.** An unbuilt pad's price label is big and sits on the
+  main path, so tap-to-walk taps kept landing on it. Now a pad label tapped from more than ~4.5 m away walks you to the pad; tapped up
+  close it opens that station's card. While you carry junk the label still lets taps through, so you can walk to the belt and drop.
+- **Hiring asks first.** A tap on a hire character (Ned, Mina, Brick, Lila, Harlan, Suki, Bertha) or their label opens a hire card
+  with the price and what the level does (*Not now* / *Hire · $600*). A stray tap near the left camp used to spend $600+ at once.
+  Trades (Pip, Greta, Cora, Ivo, Quinn, Morris, Vale) never cost cash, so they stay one tap.
+- **A drag that starts on a world label (a station, stall, character or till name) now moves the joystick**, instead of being
+  swallowed or opening the label on release. A short tap still fires the label.
+- **Ghost taps:** the browser's follow-up click after a label tap can no longer close the sheet it just opened or press a Buy
+  button / modal button that appeared under your finger.
+- World labels near the screen edge are kept fully on screen (long character labels used to be cut off).
+- **HUD:** the allowance (🏛️ +$14/s) no longer gets cut off in The Condemned Heights. When the area pill is tight its progress
+  bar hides first, then the name ellipsizes. Allowance shows short (+$0.40/s, +$1.5/s, +$14/s).
+- **Toasts** ("Packed Junk Heap: needs the Bulldozer") sit just under the HUD instead of on top of the objective card.
+- The objective card wraps onto two lines instead of cutting off ("Drop it on the ♻️ conveyor (anywhere along the …").
+
+### Added
+- **Customer wishes 💭.** About 45% of customers come in for something specific: 💎 a rare find, or one kind of crafted good
+  (🫙 Glassware, 🟫 Rubber Mats, ✨ Refurbished, 🗿 Scrap Art) from a station you've built. A thought bubble over their head shows it
+  (green ring when it's on your shelves). If it's in stock they take it and add a **+30% tip** (🤩 float). If not, they buy any item
+  as before, so a wish never makes a sale worse. It rewards stocking a mix of finds and goods from several stations.
+  🛒 Upgrades → 🏪 Shop lists what the waiting customers want right now (✓ when you have it).
+
+### Changed
+- Customer patience bars update in 5% steps (fewer label re-layouts per frame with several queues open).
+- Offline cache `junkyard-yard-v9`. No save-format change (save v6; wishes live on the customer, which isn't saved).
+
+### Verified
+- `tools/pm-test.mjs` (new, real touch at 390×844): 10/10. Covers the pad label from afar and up close, a till tap, a wish
+  bubble and a tipped sale, the shop-tab wish list, the Condemned Heights HUD, toast placement, reload, and no console errors.
+- `tools/am-play.mjs` full real-touch review, plus the regression suites (see the shift notes).
+
 ## 2026-12-02: Mini-game spots and timed boosts
 
 ### Added

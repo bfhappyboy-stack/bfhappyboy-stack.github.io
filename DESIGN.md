@@ -1,11 +1,11 @@
-# Junkyard Tycoon: Design (Phase 1 + Phase 2)
+# Junkyard Tycoon: Design (7 areas: Phases 1–3)
 
 **Live:** https://bfhappyboy-stack.github.io/ (repo `bfhappyboy-stack/bfhappyboy-stack.github.io`, branch `main`).
 
 > The pre-rebuild design (4 zones, prestige, Certificate Shop, Collection Book) is still in git history on `main`
 > (commit `2170c50`). The user finished it once and found it became trivially fast on repeat runs, so the game was
-> rebuilt around a finite, climbing junkyard. **Phase 1 (areas 1–3) and Phase 2 (The Summit, area 4)** ship now;
-> Phase 3 is roadmap only.
+> rebuilt around a finite, climbing junkyard. **Phase 1 (areas 1–3), Phase 2 (The Summit) and Phase 3 (the three denser
+> areas: Quarantine Tip, Condemned Heights, Contempt Peak)** are live. No more climb areas are planned (user, 2 Dec 2026).
 
 ## Story
 The Department of Waste Enforcement has found Ridgeback Junkyard in breach of the Clean Land Act. You must
@@ -322,16 +322,29 @@ items on the belt and in stations, letters seen, stats, position. The pre-rebuil
 left untouched. Now **version 6** (v5→v6 adds `spots` and `boosts`, both empty). Version 5: v3→v4 added the 7-area arrays; v4→v5 adds `tier`, `badges`, `perks`, `prestiges`,
 `runs` (tier 0, nothing earned, all progress kept) and `lifeEarned`.
 
+## Customer wishes (2026-12-02 afternoon)
+- On arrival, a customer has a 45% chance of a wish: `find` or the `src` of a goods station that is built (or whose goods are in
+  stock). With no goods stations yet, half of those collectors don't come.
+- The waiting bubble shows the wish emoji above the patience bar, with a green ring when the shelves have it.
+- When served, they take the matching item and pay ×1.3 (`WISH.tip`). Otherwise they take a random item at the normal markup, so wishes only add.
+- `state.stats.wishes` counts tipped sales. Nothing new is saved per customer (customers aren't persisted).
+
 ## Roadmap (not built yet) — what's next
-- **Beyond Contempt Peak** (Phase 3 shipped 2026-12-02; this note is the old idea list): the next tier behind the closed gate. Ideas: a scrap-train / cable-car
-  tool, belt branches, a second shop floor, more staff types (sorter, driver), and a council inspector who visits.
+- **Next up (afternoon shift suggestions):** station chains (bench output → forge), and wish-aware cashier staff (a "Shop
+  Assistant" that restocks wanted items to the front). Also a Summit-tier station (precious-metal refinery), a sound pass
+  (ambient yard loop, per-tool hit sounds), haptics, and instanced junk meshes for the dense areas (200–240 draw calls in Contempt Peak).
+- **Decision for the user:** the Ministry-contract prestige loop (Merit Badges, perks) shipped on 2 Dec early morning, but the
+  brief says not to rebuild the old prestige / certificate-shop loop. It is left as is (it's optional and only unlocks after
+  Contempt Peak 85%). Keep it, or remove it with a fair in-game notice?
+- ~~Beyond Contempt Peak~~: **not planned.** The user asked for exactly three denser areas after The Summit, and no more climb areas. Polish the 7 live areas instead.
 - **Station chains** (bench output → forge for premium goods) and a Summit-tier station (e.g. ⚗️ precious-metal
   refinery for servers/laptops), so the late game has more crafting decisions.
-- **Customer types** with wish lists (collectors pay extra for finds, builders want scrap art).
-- Station chains (bench output → forge for premium goods), customer types with wish lists.
+- ~~Customer types with wish lists~~: shipped as customer wishes (2026-12-02 afternoon).
 - Sound pass, haptics, achievements, cloud save.
 
 ## Testing
+- `node tools/pm-test.mjs [url]`: 2026-12-02 pm checks (pad labels, till tap, customer wishes, HUD fit, toast placement, reload).
+- `node tools/am-play.mjs [url] [prefix]`: long real-touch review tour with screenshots (drop on belt, shops, characters, broke wall, catch-up, stations, store, dense areas, reload).
 - `node tools/gate-test.mjs [port] [base]`: 26 checks for the no-permit walls, a $0 cleared-area softlock, pack HUD, and v2→v3 save migration (root and `/junkyard-tycoon/`).
 - `node tools/lots-test.mjs [port] [base]`: drop-anywhere on the built belt, no drop on unbuilt belt, right-side shops, left-side hire/trade (rates and staff prices), at 390×844.
 - `node tools/v2-test.mjs [port] [base]`: 18 functional checks at 390×844 (touch joystick, 1-item limit, hopper
