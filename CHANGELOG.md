@@ -1,5 +1,40 @@
 # Changelog: Junkyard Tycoon
 
+## 2026-12-02: Phase 3 — three bigger, much denser areas, plus new pickup tools, staff and store upgrades
+
+### Added
+- **Three new areas above The Summit:** 🚫 **The Quarantine Tip** (66×64 m), 🏚️ **The Condemned Heights** (76×74 m) and ⚖️ **Contempt Peak** (88×84 m).
+  - They hold 1,406, 2,217 and 3,056 pieces of junk. The Summit holds 402.
+  - Junk is packed into stacked piles, and wading through a pile slows you down.
+  - New heavy junk: washing machines, vending machines, generators, anchor chains and gas cylinders. New big objects: concrete slabs, packed junk heaps and scrapped buses.
+- **New walls, no fees:**
+  - Quarantine Barrier: 🔨 Jackhammer.
+  - Junk Landslide: 🛻 Bulldozer.
+  - Scrap Barricade: ⚡ Plasma Cutter.
+  - Each is 11–21 minutes by hand even with max Gloves, or 70–110 s with the right tool.
+- **Pickup upgrades:**
+  - 🦾 Grabber Arm (more reach).
+  - 🤲 Multi-Grab Rake (several items per grab).
+  - 🛸 Auto-Grab Drone (picks junk up for you).
+  - Five more carry levels, up to a 96-capacity Mega Hauler.
+  - Higher Vacuum and Magnet caps.
+- **Staff:** 🦺 Heavy Hauler, 🧮 Belt Sorter and 📋 Foreman.
+- **Store:** 🏬 Back-Room Warehouse, 🪧 Motorway Billboard and 💎 VIP Collectors.
+- **New characters:** Quinn, Harlan, Old Morris, Suki, Warden Vale and Big Bertha. Each new area also has a branch shop on the right.
+- **Conveyor catch-up** into each new area: $1,600 / $2,700 / $8,000 from a full belt.
+- **Story:** new letters and objectives for each new area.
+
+### Saves
+- Save v4. Old saves keep everything (money, tools, staff, stations, open areas, belt). The new areas start locked and full. Service worker cache: `junkyard-yard-v6`.
+
+### Tests
+- `tools/p3-test.mjs` (43 checks) covers:
+  - areas, sizes, density and walls;
+  - catch-up belt;
+  - every new upgrade, the new characters and no-respawn;
+  - v3→v4 migration.
+- `gate-test`, `tap-reach-test` and `lots-test` are updated for 7 areas.
+
 ## 2026-12-02 (early): tap-to-trade fix, cheaper conveyor catch-up to a new area
 
 A player on The Slopes found that "tap to trade" on Greta and Mina only moved their character, and that extending the conveyor into the next area felt too expensive.

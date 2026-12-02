@@ -54,6 +54,69 @@ Total junk value (raw, before crafting/markup, incl. barrel bounties): Foothills
   Bond sizing: the Summit pays roughly $300K+ in total with crafting and shop markup; the bond must stay well
   below that, because nothing respawns (a $200K bond stranded the bot on the allowance for 80 min).
 
+## Phase 3: three crackdown areas above the Summit (2026-12-02)
+
+Each new terrace is bigger than the last and far denser. Loose junk is packed into overlapping, stacked piles
+on dirt mounds (72% in piles, the rest strewn tightly). Much of it is heavy, the big objects need new tools,
+and wading through a pile slows you to as little as ×0.45 walking speed. Junk never respawns.
+
+| Area | y | Size (m) | vs Summit | Pieces of junk | Loose items | Raw value | Wall (tool) |
+|---|---|---|---|---|---|---|---|
+| The Summit (for reference) | 10 | 58×54 | 1.0× | 402 | 71 | $70K | Fallen Crane (Digger) |
+| 5. The Quarantine Tip | 15 | 66×64 | 1.35× | 1,406 | 838 | $111K | 🚫 Quarantine Barrier (🔨 Jackhammer) |
+| 6. The Condemned Heights | 21 | 76×74 | 1.8× | 2,217 | 1,305 | $208K | 🌋 Junk Landslide (🛻 Bulldozer) |
+| 7. Contempt Peak | 28 | 88×84 | 2.36× | 3,056 | 1,869 | $353K | ⛓️ Scrap Barricade (⚡ Plasma Cutter) |
+
+Density (pieces/m²): Summit 0.13 → 0.33 → 0.39 → 0.41.
+
+- **Walls** (no cash to enter): tool time is `work / tool value`; hand time is `handWork × max(handFloor, Gloves)`.
+  Gloves cannot speed these walls up past ×0.6, so they stay slow by hand.
+  - Barrier: tool work 70 s at Lv 1; 1,080 s by hand (648 s even with max Gloves).
+  - Landslide: 90 s; 1,500 s (900 s).
+  - Barricade: 110 s; 2,100 s (1,260 s).
+  - Each wall spills 12 pieces of junk when it comes down.
+- **New objects:**
+  - 🧱 Concrete Slab (Jackhammer, 4 pieces).
+  - 🗑️ Packed Junk Heap (Bulldozer, 6 pieces).
+  - 🚌 Scrapped Bus (Plasma Cutter, 8 pieces).
+- **New junk:**
+  - Rubble Sack w2 $18, Clinic Scrap w1 $26, Glass Panes w2 $60, Office Printer w2 $85, Gas Cylinder w3 $95.
+  - Truck Tyre w4 $80, Washing Machine w4 $150, Anchor Chain w5 $240, Vending Machine w6 $380, Diesel Generator w6 $460.
+  - Finds: Vintage Jukebox $18K, Warden's Gold Keys $25K, Bronze Statue $35K, Lost Crown Jewel $60K.
+- **Conveyor:**
+  - SEG_MAX gains 15 / 15 / 17 segments.
+  - Catch-up bundle to each new area's entrance costs $400 / $900 / $2,000 per segment. From a full Summit belt that is $1,600 / $2,700 / $8,000.
+  - In-area segments cost $1,200 / $2,000 / $3,500 × 1.16ⁿ.
+  - The full belt ends at z −430, 16 m short of Contempt Peak's far edge (−446).
+- **New pickup upgrades and tools** (🛒 Tools):
+  - 🦾 Grabber Arm: $6,000 × 1.95ⁿ, max 6, needs the Summit. Reach 1.25 m → 1.25 + 0.3/Lv.
+  - 🤲 Multi-Grab Rake: $15,000 × 2.2ⁿ, max 5, needs the Quarantine Tip. Each grab also scoops up to Lv more nearby items.
+  - 🛸 Auto-Grab Drone: $60,000 × 2.3ⁿ, max 5, needs the Quarantine Tip. Grabs junk of weight ≤ 3 on its own, at 0.6·Lv items/s within 4 + 0.6·Lv m.
+  - 🔨 Jackhammer: $30,000 × 1.9ⁿ (Summit). 🛻 Bulldozer: $90,000 (Quarantine Tip). ⚡ Plasma Cutter: $200,000 (Condemned Heights). Each is max 6, ×1.3 per level.
+  - Carry gains 5 levels: Skip Truck 44, Tipper Lorry 54, Roll-off 66, Hook-lift 80, Mega Hauler 96 (max Lv 14).
+  - Vacuum max rises 8 → 12 and Magnet max 6 → 9. Gloves stay at max 12.
+- **New staff** (🛒 Shop → Staff, or hire at the camps):
+  - 🦺 Heavy Hauler: $20,000 × 2.4ⁿ, max 3. Lifts weight ≤ 6, carries 8 and prefers heavy junk.
+  - 🧮 Belt Sorter: $12,000 × 2.3ⁿ, max 5. Raw junk sells for +6%/Lv at the depot.
+  - 📋 Foreman: $25,000 × 2.5ⁿ, max 4. Yard Hands and Haulers get +20% speed and +1 carry per level.
+- **New store upgrades:**
+  - 🏬 Back-Room Warehouse: $8,000 × 2.1ⁿ, max 5. +8 stock slots per level.
+  - 🪧 Motorway Billboard: $10,000 × 2.2ⁿ, max 4. +1 queue and +8 s patience per level.
+  - 💎 VIP Collectors: $20,000 × 2.3ⁿ, max 5. 10%/Lv chance that a customer buys a second item.
+- **New characters:**
+  - Quarantine Tip: Quinn (buys pack junk ×1.2) and Harlan (hires Heavy Haulers).
+  - Condemned Heights: Old Morris (crafts ×2.1) and Suki (hires Belt Sorters).
+  - Contempt Peak: Warden Vale (pawns ×1.3) and Big Bertha (hires Foremen).
+  - Every area has a branch shop on the right.
+- **Performance:**
+  - Dense junk uses one merged, vertex-coloured mesh per item, with cached geometry and no shadows.
+  - Yard objects more than ~40 m away are hidden every 0.25 s.
+  - Placement uses a spatial hash (identical layouts for areas 1–4).
+- **Pacing:** see `shift-notes/pace-p3-run1.txt`. The bot starts from a strong Phase 2 kit with $40K, at sim speed:
+  - It broke the Barrier by hand in ~11 min.
+  - Quarantine Tip reached 90% at 45 min, Condemned Heights at 87 min and Contempt Peak at 145 min.
+  - By then it had earned ~$2.5M in Phase 3 and bought the new upgrades as it went. For comparison, the Summit takes the bot ~35–48 min.
+
 ## Old-save players
 The pre-rebuild game saved under `junkyard-save-v1`. It is never modified. On first boot of the new game, if that
 key exists, a one-off **💌 welcome letter** (after the enforcement notice) explains the rebuild, says the old save
@@ -181,7 +244,7 @@ items on the belt and in stations, letters seen, stats, position. The pre-rebuil
 left untouched.
 
 ## Roadmap (not built yet) — what's next
-- **Phase 3: Beyond the Summit** (y 14+): the next tier behind the closed gate. Ideas: a scrap-train / cable-car
+- **Beyond Contempt Peak** (Phase 3 shipped 2026-12-02; this note is the old idea list): the next tier behind the closed gate. Ideas: a scrap-train / cable-car
   tool, belt branches, a second shop floor, more staff types (sorter, driver), and a council inspector who visits.
 - **Station chains** (bench output → forge for premium goods) and a Summit-tier station (e.g. ⚗️ precious-metal
   refinery for servers/laptops), so the late game has more crafting decisions.
