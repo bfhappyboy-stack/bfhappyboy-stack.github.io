@@ -631,3 +631,49 @@ export function buildMagnetCrane() {
   g.userData = { boom, cable, disk, hang, tip, level: () => { hang.rotation.x = -boom.rotation.x; } };
   return g;
 }
+
+// Branch shop on the RIGHT of each terrace. Front of the building is +z; main.js
+// rotates it -90° so the till faces west, into the yard.
+export function buildKiosk() {
+  const g = new THREE.Group();
+  // painted pad
+  const pad = part(G.box, 0x6d4c41, 5.2, 0.08, 6.2, 0, 0.03, 0.2); pad.castShadow = false; pad.receiveShadow = true; g.add(pad);
+  g.add(part(G.box, 0xe9c46a, 3.6, 2.4, 2.8, 0, 1.2, 0));
+  const roof = part(G.cone, 0xe76f51, 3.2, 1.1, 3.2, 0, 2.85, 0); roof.rotation.y = Math.PI / 4; roof.scale.set(4.2, 1.1, 3.6); g.add(roof);
+  // window
+  g.add(part(G.box, 0x8ecae6, 1.4, 0.9, 0.08, -0.7, 1.45, 1.42, { roughness: 0.1, emissive: 0x1d3557, emissiveIntensity: 0.25 }));
+  // striped awning over the counter
+  for (let i = 0; i < 5; i++) g.add(part(G.box, i % 2 ? 0xffffff : 0xe63946, 0.72, 0.07, 0.7, -1.5 + i * 0.75, 2.15, 1.75));
+  // sign
+  g.add(part(G.box, 0x264653, 2.6, 0.55, 0.1, 0, 2.5, 1.5));
+  // counter (front, +z)
+  g.add(part(G.box, 0x9c6644, 2.2, 0.9, 0.7, 0.2, 0.45, 1.85));
+  g.add(part(G.box, 0xdda15e, 2.3, 0.07, 0.8, 0.2, 0.93, 1.85));
+  g.add(part(G.box, 0x333333, 0.32, 0.22, 0.28, 0.9, 1.1, 1.85));
+  // mini rack under the window
+  const rack = new THREE.Group(); rack.position.set(-0.9, 0, 1.7); g.add(rack);
+  for (const y of [0.35, 0.75]) rack.add(part(G.box, 0x8d5524, 1.4, 0.06, 0.45, 0, y, 0));
+  g.userData.rack = rack;
+  return g;
+}
+
+// Left-side wayside camp: a stall the hire / trade characters stand around.
+export function buildWayside() {
+  const g = new THREE.Group();
+  const rug = part(G.box, 0x6a4c3b, 4.4, 0.06, 5.6, 0, 0.03, 0); rug.castShadow = false; rug.receiveShadow = true; g.add(rug);
+  // striped stall awning
+  g.add(part(G.cyl6, 0x6f4518, 0.12, 1.8, 0.12, -1.3, 0.9, -1.1));
+  g.add(part(G.cyl6, 0x6f4518, 0.12, 1.8, 0.12, 1.3, 0.9, -1.1));
+  g.add(part(G.cyl6, 0x6f4518, 0.12, 1.8, 0.12, -1.3, 0.9, 1.1));
+  g.add(part(G.cyl6, 0x6f4518, 0.12, 1.8, 0.12, 1.3, 0.9, 1.1));
+  for (let i = 0; i < 6; i++) g.add(part(G.box, i % 2 ? 0xffd60a : 0x264653, 0.55, 0.08, 2.6, -1.5 + i * 0.6, 1.85, 0));
+  // crates, barrel, signboard
+  g.add(part(G.box, 0xc8955c, 0.7, 0.5, 0.6, -1.1, 0.28, 0.9));
+  g.add(part(G.box, 0xa87642, 0.55, 0.4, 0.5, -0.7, 0.22, 1.15));
+  g.add(part(G.cyl, 0x6c584c, 0.45, 0.7, 0.45, 1.15, 0.38, 0.7));
+  g.add(part(G.cyl, 0xe76f51, 0.22, 0.18, 0.22, 1.15, 0.82, 0.7, { emissive: 0xe76f51, emissiveIntensity: 0.4 }));
+  g.add(part(G.box, 0x3d405b, 1.1, 0.7, 0.08, 0, 1.15, -1.35));
+  g.add(part(G.box, 0x6f4518, 0.1, 1.2, 0.1, -0.5, 0.6, -1.35));
+  g.add(part(G.box, 0x6f4518, 0.1, 1.2, 0.1, 0.5, 0.6, -1.35));
+  return g;
+}

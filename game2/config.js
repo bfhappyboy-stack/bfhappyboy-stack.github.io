@@ -202,11 +202,51 @@ export const SHOP = [
 export const STAFF = [
   { id: 'cashier', icon: '🧑‍💼', name: 'Cashier', desc: 'Serves customers so you do not have to stand at the till.', base: 300, growth: 2.2, max: 6,
     value: l => (l ? 2.4 * Math.pow(0.8, l - 1) : 0), fmt: v => (v ? v.toFixed(1) + 's per sale' : 'not hired') },
-  { id: 'hand', icon: '👷', name: 'Yard Hand', desc: 'Picks up light loose junk and drops it at the hopper.', base: 600, growth: 2.4, max: 4,
+  { id: 'hand', icon: '👷', name: 'Yard Hand', desc: 'Picks up light loose junk and drops it on the conveyor.', base: 600, growth: 2.4, max: 4,
     value: l => l, fmt: v => v + ' hands' },
 ];
 export const HAND = { speed: 2.7, carry: 3, maxW: 3, pickTime: 1.2 };
 export const CUSTOMER = { patience: 30, maxQueue: 3, playerServe: 0.9, speed: 2.4 };
+
+// ---- Side lots: a shop on the RIGHT of every area, wayside folk on the LEFT -----------------
+// Shops are branches of the same business (shared stock). Traders pay less than stations / the
+// shop markup, so they are convenient, not a free win. Hiring uses the same staff prices as the Store.
+export function sideLots(k) {
+  const A = AREAS[k];
+  const z = (A.z0 + A.z1) / 2 + (A.z1 - A.z0) * 0.06; // a little south of centre, clear of ramps
+  return {
+    shopX: A.x1 - 3.8, shopZ: z,
+    serveX: A.x1 - 7.2, serveZ: z,
+    campX: A.x0 + 3.8, campZ: z,
+  };
+}
+// Trade rates are deliberately worse than the "proper" path (stations ×2.5–3, shop markup from ×1.5).
+export const WAYSIDE = [
+  { id: 'pip',   k: 0, role: 'buy',  name: 'Pip the Swapper',   title: 'Travelling trader', icon: '🤝',
+    shirt: 0xc1121f, legs: 0x264653, hat: 0xf4a261, hair: 0x4a2c1a,
+    rate: 1.15, blurb: 'Buys junk from your pack at ×1.15 depot price. The conveyor and your shop still pay more if you wait.' },
+  { id: 'ned',   k: 0, role: 'hire', hire: 'hand',    name: 'Ned the Yard Hand',  title: 'Looking for work', icon: '👷',
+    shirt: 0xff7b00, legs: 0x264653, hat: 0xffd60a, hair: 0x4a2c1a,
+    blurb: 'Picks up light junk and drops it on the conveyor. Same crew and prices as 🛒 Shop → Staff.' },
+  { id: 'greta', k: 1, role: 'craft', name: 'Greta the Salvager', title: 'Roadside salvager', icon: '🔧',
+    shirt: 0x2a9d8f, legs: 0x1d3557, hat: 0x8d99ae, hair: 0x9c6644,
+    rate: 2.0, blurb: 'Turns matching junk into goods at ×2. A real crafting station pays ×2.5–3, but Greta works right here.' },
+  { id: 'mina',  k: 1, role: 'hire', hire: 'cashier', name: 'Mina the Cashier',   title: 'Till expert', icon: '🧑‍💼',
+    shirt: 0x2a9d8f, legs: 0x264653, hat: 0xe76f51, hair: 0x4a2c1a,
+    blurb: 'Serves customers at every shop till. Same prices as 🛒 Shop → Staff.' },
+  { id: 'cora',  k: 2, role: 'pawn', name: 'Cora the Broker',   title: 'Finds & goods broker', icon: '💎',
+    shirt: 0x8338ec, legs: 0x1b263b, hat: 0xffd60a, hair: 0x111111,
+    rate: 1.25, blurb: 'Pawns a find or a shop good instantly at ×1.25. Your shop markup starts at ×1.5 if you wait for a customer.' },
+  { id: 'brick', k: 2, role: 'hire', hire: 'hand',    name: 'Brick the Hauler',  title: 'Heavy lifter', icon: '🧱',
+    shirt: 0x9d0208, legs: 0x343a40, hat: 0xadb5bd, hair: 0x111111,
+    blurb: 'Another pair of hands for the yard. Same crew and prices as 🛒 Shop → Staff.' },
+  { id: 'ivo',   k: 3, role: 'buy',  name: 'Ivo the Smelter',   title: 'Scrap buyer', icon: '⚒️',
+    shirt: 0x6c757d, legs: 0x212529, hat: 0xc1121f, hair: 0x4a2c1a,
+    rate: 1.2, blurb: 'Pays ×1.2 for anything in your pack. Handy at the top when the depot is a long walk.' },
+  { id: 'lila',  k: 3, role: 'hire', hire: 'hand',    name: 'Lila the Runner',   title: 'Summit runner', icon: '🏃',
+    shirt: 0x4361ee, legs: 0x264653, hat: 0xf1faee, hair: 0xe9c46a,
+    blurb: 'Will join the yard crew and carry light junk to the conveyor. Same prices as 🛒 Shop → Staff.' },
+];
 
 // ---- Council allowance / offline -------------------------------------------------------------
 // The council pays a small allowance while the yard is being cleared (rate of the highest open area).

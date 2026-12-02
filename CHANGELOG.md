@@ -1,5 +1,27 @@
 # Changelog: Junkyard Tycoon
 
+## 2026-12-01 (late): drop anywhere, shops on the right, characters on the left
+
+Players asked to drop junk onto the conveyor at any point, to have a shop they can still see on the right of every area, and to meet interesting characters on the left who can be hired or traded with.
+
+### Added
+- **Drop on the conveyor anywhere along the built belt**, not only at the green hopper. Items land where you stand and ride on through the stations to the depot. The hopper still works. You cannot drop on unbuilt belt past the end. A green ring and a “Drop junk on the conveyor” label follow the nearest built segment. Yard hands use the nearest built point too.
+- **A shop on the right of every area.** The original HQ shop stays at the entrance. Each terrace gets a branch kiosk on the east side, sharing the same stock. Customers can visit any open branch. A hired cashier serves every till; without one you can stand at any branch to serve.
+- **A wayside camp on the left of every area**, with distinct hire and trade characters. Stand close and tap their name (walking past does not auto-sell):
+  - **Pip** (Foothills) buys pack junk at ×1.15 depot price.
+  - **Ned**, **Mina**, **Brick** and **Lila** hire or train Yard Hands and the Cashier at the same prices as 🛒 Shop → Staff.
+  - **Greta** (Slopes) crafts matching junk into goods at ×2 — worse than a real station (×2.5–3).
+  - **Cora** (Ridge) pawns a find or shop good instantly at ×1.25 — below the shop’s ×1.5 markup.
+  - **Ivo** (Summit) buys pack junk at ×1.2, handy at the top of the mountain.
+- Trading is useful when the belt is a long walk, but it is never a free win or a softlock: rates stay below the craft-and-shop path, and nobody buys from you and sells back cheaper.
+
+### Unchanged
+- No cash fees to reach the next area. Walls are still the only gates. Phase 3 stays coming soon.
+
+### Tests
+- `tools/lots-test.mjs`: mid-belt drops in the hub and the Foothills, no drop on unbuilt belt, shops on the right, characters on the left, hire and trade rates, at 390×844, with no console errors.
+
+
 ## 2026-12-01 (late night): no cash permits — walls are the gate
 
 A player reached the next stage with no money after picking the area clean, and could not move on.

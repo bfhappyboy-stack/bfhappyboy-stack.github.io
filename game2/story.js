@@ -10,7 +10,7 @@ export const LETTERS = {
       You are ordered to <b>clear and recycle the entire yard</b>. Failure to comply will result in
       <b>prosecution and imprisonment</b>.<br><br>
       Your equipment has been seized as evidence. You will start with your <b>bare hands</b>,
-      one piece of junk at a time. Drop everything in the ♻️ <b>hopper</b>: the conveyor takes it to the depot.<br><br>
+      one piece of junk at a time. Drop junk on the ♻️ <b>conveyor anywhere along the belt</b> — it rides to the depot.<br><br>
       <i>Phase 1: The Foothills, The Slopes and The Ridge.</i><br>— Inspector R. Grimshaw</div>`,
     btn: 'Get to work',
   },
@@ -35,7 +35,8 @@ export const LETTERS = {
     html: `<div class="letter">The Slopes are thick with <b>litter patches</b> that no shovel will shift.
       A 🌀 <b>Junk Vacuum</b> is strongly advised.<br><br>
       Tip from the inspector: there is <b>money in making things</b>. Crafting stations on your conveyor turn junk
-      into goods your shop can sell at a markup.</div>`,
+      into goods your shop can sell at a markup. Each terrace now has a <b>shop on the right</b>, and
+      <b>traders and hireable help on the left</b>.</div>`,
     btn: 'OK',
   },
   digger: {
@@ -131,7 +132,7 @@ export function veteranLetter(old, gift, fmt) {
 // open: which Store tab to open when the card is tapped.
 export const OBJECTIVES = [
   { icon: '🖐️', text: 'Walk up to some junk to pick it up', done: c => c.s.stats.picked >= 1 },
-  { icon: '♻️', text: 'Drop it in the green ♻️ hopper', done: c => c.s.stats.sold >= 1 },
+  { icon: '♻️', text: 'Drop it on the ♻️ conveyor (anywhere along the belt)', done: c => c.s.stats.sold >= 1 },
   { icon: '🪣', text: 'Buy a Bucket so you can carry 3', done: c => c.tool('carry') >= 1, open: 'tools' },
   { icon: '🛤️', text: 'Extend the conveyor into the yard', done: c => c.s.segs[0] >= 1, open: 'belt' },
   { icon: '🗜️', text: 'Build a Can Crusher on the conveyor', done: c => c.st('crusher') >= 1, open: 'belt' },
