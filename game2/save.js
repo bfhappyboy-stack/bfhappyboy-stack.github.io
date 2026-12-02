@@ -8,6 +8,8 @@ import { SAVE_KEY, SAVE_VERSION, ITEMS, AREAS, STATIONS, OLD_PERMIT_PRICES } fro
 //   one-off welcome letter to players who still have a pre-rebuild save.
 //   v3 (2026-12-01 late): cash permits removed. Refunds any already-paid permit fees, and opens the
 //   next area if its wall was already cleared (so a stuck $0 player can walk through).
+//   v4 (2026-12-02): Phase 3 adds three areas above the Summit (7 in total). sanitize() pads every area
+//   array (areas/blockers/cleared/yp/segs) so money, tools, staff, open areas and belt are all kept.
 export function defaultState() {
   return {
     v: SAVE_VERSION, cash: 0, totalEarned: 0,
@@ -37,6 +39,7 @@ export function migrate(s) {
       for (let k = 1; k < s.blockers.length; k++) if (s.blockers[k]) s.areas[k] = true;
     }
   }
+  if (from < 4) { s.migratedV4 = true; } // v3 -> v4: new area arrays are padded by sanitize(); nothing is reset
   s.v = SAVE_VERSION; return s;
 }
 export function sanitize(s) {

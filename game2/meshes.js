@@ -266,6 +266,66 @@ const BUILDERS = {
     g.add(part(G.dode, 0x3c2f2f, 0.6, 0.48, 0.55, 0, 0.24, 0, { roughness: 0.9, metalness: 0.4 }));
     for (const [x, y, z] of [[0.18, 0.38, 0.15], [-0.2, 0.3, -0.12], [0.05, 0.45, -0.18]]) g.add(part(G.ico, 0xff7b00, 0.12, 0.12, 0.12, x, y, z, { emissive: 0xff5400, emissiveIntensity: 1 }));
   },
+  rubble: g => {
+    const c = [0x9a948a, 0x8a8278, 0xa8a196][Math.floor(Math.random() * 3)];
+    g.add(part(G.cyl6, 0xd8d2c4, 0.5, 0.42, 0.45, 0, 0.21, 0, { roughness: 1 }));
+    g.add(part(G.dode, c, 0.32, 0.26, 0.3, 0.08, 0.5, 0.02, { roughness: 1 }));
+  },
+  medwaste: g => {
+    g.add(part(G.box, 0xffd60a, 0.42, 0.4, 0.42, 0, 0.2, 0, { roughness: 0.6 }));
+    g.add(part(G.box, 0xe63946, 0.44, 0.08, 0.44, 0, 0.42, 0));
+  },
+  glasspane: g => {
+    for (let i = 0; i < 3; i++) { const p = part(G.box, 0xbfe6ff, 0.75, 0.55, 0.03, 0, 0.29, -0.08 + i * 0.08, { roughness: 0.1, metalness: 0.2, transparent: true, opacity: 0.6 }); p.rotation.x = -0.25; g.add(p); }
+  },
+  printer: g => {
+    g.add(part(G.box, 0xdee2e6, 0.7, 0.36, 0.55, 0, 0.18, 0));
+    g.add(part(G.box, 0x495057, 0.5, 0.05, 0.3, 0, 0.38, 0.05));
+    g.add(part(G.box, 0xffffff, 0.4, 0.02, 0.3, 0, 0.42, -0.2));
+  },
+  cylinder: g => {
+    const c = [0xe63946, 0x3a86ff, 0x6a994e][Math.floor(Math.random() * 3)];
+    const b = part(G.cyl, c, 0.36, 1.0, 0.36, 0, 0.19, 0, { metalness: 0.5, roughness: 0.4 }); b.rotation.z = Math.PI / 2; g.add(b);
+    const v = part(G.cyl6, 0x9aa0a6, 0.12, 0.18, 0.12, 0.55, 0.19, 0, { metalness: 0.8 }); v.rotation.z = Math.PI / 2; g.add(v);
+  },
+  trucktyre: g => {
+    const t = part(G.torus, 0x1f1f22, 1.35, 1.35, 1.9, 0, 0.3, 0, { roughness: 0.95 }); t.rotation.x = Math.PI / 2; g.add(t);
+    g.add(part(G.cyl, 0x6c757d, 0.6, 0.2, 0.6, 0, 0.22, 0, { metalness: 0.6 }));
+  },
+  washer: g => {
+    g.add(part(G.box, 0xf1faee, 0.85, 0.9, 0.8, 0, 0.45, 0));
+    const d = part(G.cyl, 0x343a40, 0.5, 0.05, 0.5, 0, 0.45, 0.41, { roughness: 0.2 }); d.rotation.x = Math.PI / 2; g.add(d);
+    g.add(part(G.box, 0x8c5a3c, 0.3, 0.2, 0.02, -0.25, 0.75, 0.41, { roughness: 1 }));
+  },
+  chain: g => {
+    for (let i = 0; i < 5; i++) { const l = part(G.torus, 0x6c584c, 0.45, 0.6, 0.45, -0.6 + i * 0.3, 0.12, (i % 2) * 0.08, { metalness: 0.7, roughness: 0.6 }); l.rotation.set(Math.PI / 2, 0, i % 2 ? Math.PI / 2 : 0); g.add(l); }
+  },
+  vending: g => {
+    const c = [0xe63946, 0x3a86ff, 0xffb703][Math.floor(Math.random() * 3)];
+    const b = part(G.box, c, 1.0, 0.75, 1.8, 0, 0.38, 0, { roughness: 0.6 }); g.add(b); // lying on its back
+    g.add(part(G.box, 0x9ecae1, 0.62, 0.05, 1.2, -0.12, 0.77, -0.15, { roughness: 0.1 }));
+  },
+  generator: g => {
+    g.add(part(G.box, 0xffb703, 1.3, 0.8, 0.9, 0, 0.5, 0, { metalness: 0.3 }));
+    g.add(part(G.box, 0x343a40, 1.4, 0.12, 1.0, 0, 0.06, 0, { metalness: 0.6 }));
+    g.add(part(G.cyl6, 0x495057, 0.12, 0.5, 0.12, 0.45, 1.1, 0.2, { metalness: 0.8 }));
+  },
+  jukebox: g => {
+    g.add(part(G.box, 0x9d0208, 0.8, 1.1, 0.5, 0, 0.55, 0, { roughness: 0.3 }));
+    g.add(part(G.cyl, 0xffd60a, 0.8, 0.5, 0.2, 0, 1.1, 0, { emissive: 0xffaa00, emissiveIntensity: 0.4 }));
+  },
+  keys: g => {
+    g.add(part(G.torus, 0xffd60a, 0.45, 0.45, 0.4, 0, 0.1, 0, { metalness: 0.9, roughness: 0.2, emissive: 0x664400 }));
+    for (const a of [0.3, -0.3]) { const k = part(G.box, 0xffd60a, 0.06, 0.04, 0.45, a * 0.6, 0.06, 0.3, { metalness: 0.9, roughness: 0.2 }); k.rotation.y = a; g.add(k); }
+  },
+  statue: g => {
+    g.add(part(G.box, 0x6c584c, 0.6, 0.25, 0.6, 0, 0.12, 0));
+    g.add(part(G.cyl, 0xb08d57, 0.3, 0.9, 0.3, 0, 0.7, 0, { metalness: 0.8, roughness: 0.35 }));
+    g.add(part(G.sph, 0xb08d57, 0.3, 0.3, 0.3, 0, 1.3, 0, { metalness: 0.8, roughness: 0.35 }));
+  },
+  jewel: g => {
+    g.add(part(G.ico, 0xff4d6d, 0.45, 0.5, 0.45, 0, 0.3, 0, { metalness: 0.3, roughness: 0.05, emissive: 0x7a0019, emissiveIntensity: 0.6 }));
+  },
   goods: g => { // crafted product crate (colour set by caller)
     g.add(part(G.box, 0xc8955c, 0.5, 0.42, 0.5, 0, 0.21, 0));
     g.add(part(G.box, 0x8d5524, 0.52, 0.05, 0.1, 0, 0.43, 0));
@@ -276,6 +336,37 @@ export function buildItem(type) {
   const g = new THREE.Group();
   (BUILDERS[type] || BUILDERS.bag)(g);
   return g;
+}
+
+// Dense Phase 3 junk: one merged, vertex-coloured mesh per item (1 draw call instead of 2-6).
+// Geometry is cached per type and variant, so thousands of items share a handful of buffers.
+const mergedCache = new Map();
+const VC_MAT = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.8, metalness: 0.08, flatShading: true });
+export function buildItemFast(type, variant = 0) {
+  const key = type + ':' + variant;
+  let geo = mergedCache.get(key);
+  if (!geo) {
+    const g = buildItem(type); g.updateMatrixWorld(true);
+    const parts = []; g.traverse(c => { if (c.isMesh) parts.push(c); });
+    let total = 0;
+    const gs = parts.map(m => { const gg = m.geometry.index ? m.geometry.toNonIndexed() : m.geometry.clone(); gg.applyMatrix4(m.matrixWorld); total += gg.attributes.position.count; return [gg, m.material.color]; });
+    const pos = new Float32Array(total * 3), nor = new Float32Array(total * 3), col = new Float32Array(total * 3);
+    let o = 0;
+    for (const [gg, c] of gs) {
+      const n = gg.attributes.position.count;
+      pos.set(gg.attributes.position.array, o * 3);
+      if (gg.attributes.normal) nor.set(gg.attributes.normal.array, o * 3);
+      for (let i = 0; i < n; i++) { col[(o + i) * 3] = c.r; col[(o + i) * 3 + 1] = c.g; col[(o + i) * 3 + 2] = c.b; }
+      o += n; gg.dispose();
+    }
+    geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+    geo.setAttribute('normal', new THREE.BufferAttribute(nor, 3));
+    geo.setAttribute('color', new THREE.BufferAttribute(col, 3));
+    geo.computeBoundingSphere();
+    mergedCache.set(key, geo);
+  }
+  return new THREE.Mesh(geo, VC_MAT);
 }
 
 export function buildPlayer() {
@@ -675,5 +766,66 @@ export function buildWayside() {
   g.add(part(G.box, 0x3d405b, 1.1, 0.7, 0.08, 0, 1.15, -1.35));
   g.add(part(G.box, 0x6f4518, 0.1, 1.2, 0.1, -0.5, 0.6, -1.35));
   g.add(part(G.box, 0x6f4518, 0.1, 1.2, 0.1, 0.5, 0.6, -1.35));
+  return g;
+}
+
+// ---- Phase 3 big objects and walls
+export function buildSlab() {
+  const g = new THREE.Group();
+  const c = 0xb5b0a5;
+  const a = part(G.box, c, 2.0, 0.35, 1.5, 0, 0.3, 0, { roughness: 1 }); a.rotation.z = 0.18; g.add(a);
+  const b = part(G.box, 0xa39e93, 1.4, 0.3, 1.1, 0.3, 0.68, 0.1, { roughness: 1 }); b.rotation.set(0.1, 0.5, -0.2); g.add(b);
+  for (const x of [-0.6, 0.1, 0.7]) { const r = part(G.cyl6, 0x8c5a3c, 0.05, 0.9, 0.05, x, 0.6, 0.6, { metalness: 0.7 }); r.rotation.x = 0.9; g.add(r); }
+  return g;
+}
+export function buildJunkHeap(tint = 0x6c757d) {
+  const g = new THREE.Group();
+  const cols = [tint, 0x2f5d3a, 0x3b4a7a, 0xc8955c, 0x9d0208, 0xf1faee];
+  g.add(part(G.dode, tint, 3.0, 1.5, 2.8, 0, 0.55, 0, { roughness: 1 }));
+  for (let i = 0; i < 14; i++) {
+    const a = Math.random() * 6.28, r = Math.random() * 1.3, sc = 0.35 + Math.random() * 0.45;
+    const b = part(i % 2 ? G.box : G.sph, cols[i % cols.length], sc, sc * 0.8, sc, Math.cos(a) * r, 0.7 + (1.4 - r) * 0.55, Math.sin(a) * r);
+    b.rotation.set(Math.random() * 3, Math.random() * 3, 0); g.add(b);
+  }
+  return g;
+}
+export function buildBusHulk() {
+  const g = new THREE.Group();
+  const c = [0xffb703, 0x8d99ae, 0x3d5a80][Math.floor(Math.random() * 3)], rust = 0x8c5a3c;
+  g.add(part(G.box, c, 2.1, 1.5, 5.2, 0, 0.95, 0, { roughness: 0.9 }));
+  for (let i = 0; i < 6; i++) for (const x of [-1.06, 1.06]) g.add(part(G.box, 0x1b263b, 0.04, 0.5, 0.6, x, 1.3, -2.0 + i * 0.8, { roughness: 0.3 }));
+  g.add(part(G.box, rust, 1.6, 0.1, 2.2, 0.1, 1.72, 0.6));
+  g.add(part(G.box, 0x222222, 2.0, 0.2, 5.0, 0, 0.2, 0));
+  for (const z of [-1.7, 1.7]) for (const x of [-1.05, 1.05]) { const w = part(G.cyl, 0x222222, 0.8, 0.35, 0.8, x, 0.38, z); w.rotation.z = Math.PI / 2; g.add(w); }
+  g.rotation.z = 0.05;
+  return g;
+}
+// Quarantine Barrier: concrete jersey blocks + fence + hazard signs
+export function buildBarrier(width) {
+  const g = new THREE.Group();
+  const n = Math.ceil(width / 1.7);
+  for (let i = 0; i < n; i++) {
+    const x = -width / 2 + (i + 0.5) * width / n;
+    g.add(part(G.box, 0xced4da, width / n - 0.08, 1.1, 0.9, x, 0.55, 0, { roughness: 1 }));
+    g.add(part(G.box, 0xced4da, width / n - 0.08, 0.9, 0.7, x, 1.5, 0.05, { roughness: 1 }));
+    g.add(part(G.box, i % 2 ? 0xe63946 : 0xffffff, width / n - 0.1, 0.22, 0.02, x, 1.1, 0.46));
+  }
+  for (let i = 0; i <= 4; i++) g.add(part(G.cyl6, 0x6c757d, 0.06, 1.4, 0.06, -width / 2 + i * width / 4, 2.6, 0, { metalness: 0.8 }));
+  g.add(part(G.box, 0x9aa0a6, width, 1.2, 0.03, 0, 2.6, 0, { metalness: 0.6, transparent: true, opacity: 0.5 }));
+  g.add(part(G.box, 0xffd60a, 0.9, 0.9, 0.04, 0, 1.6, 0.47, { emissive: 0x332200 }));
+  return g;
+}
+// Junk Landslide: a huge slumped heap across the ramp foot
+export function buildLandslide(width) {
+  const g = new THREE.Group();
+  for (let i = 0; i < 3; i++) { const h = buildJunkHeap([0x6c757d, 0x7d6b5d, 0x5e5658][i]); h.position.set(-width / 3 + i * width / 3, 0, (i % 2) * 0.4); h.scale.set(1.1, 1.3 + (i % 2) * 0.3, 0.8); g.add(h); }
+  return g;
+}
+// Scrap Barricade: crossed girders, a bus hulk and chains
+export function buildBarricade(width) {
+  const g = new THREE.Group();
+  const bus = buildBusHulk(); bus.rotation.set(0, Math.PI / 2, 0.08); bus.position.set(0, 0, 0); bus.scale.setScalar(Math.min(1.4, width / 5.2)); g.add(bus);
+  for (let i = 0; i < 6; i++) { const b = part(G.box, 0x8c5a3c, 0.25, 0.35, 3.2, -width / 2 + 0.6 + i * (width - 1.2) / 5, 1.1, 0.9, { metalness: 0.6 }); b.rotation.set(0.6, i % 2 ? 0.6 : -0.6, 0); g.add(b); }
+  g.add(part(G.box, 0xffd60a, width, 0.15, 0.05, 0, 2.6, 1.0));
   return g;
 }

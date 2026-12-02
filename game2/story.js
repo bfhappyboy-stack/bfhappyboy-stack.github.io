@@ -103,9 +103,47 @@ export const LETTERS = {
     html: `<div class="letter"><b>Department of Waste Enforcement</b><hr>
       The Summit meets the Clean Land Act standard. Ridgeback Junkyard is <b>cleared to the top of the mountain</b>.<br><br>
       <b>All charges are dropped.</b><br><br>
-      The council is surveying what lies beyond the Summit. <b>Phase 3</b> will open in a future update.
-      Your shop, staff and stations keep working in the meantime.<br><br>— Inspector R. Grimshaw</div>`,
+      But the survey found <b>more junk beyond the Summit</b>: three condemned tips the council had sealed off.
+      <b>Phase 3</b> starts at the 🚫 Quarantine Barrier on the north ramp.<br><br>— Inspector R. Grimshaw</div>`,
     btn: '🏆 Free at last!',
+  },
+  // ---- Phase 3
+  barrier: {
+    title: '🚫 Notice: Quarantine Zone',
+    html: `<div class="letter"><b>Department of Waste Enforcement — Crackdown Unit</b><br><small>Ref DWE/CU/0301</small><hr>
+      Beyond the Summit lies <b>The Quarantine Tip</b>, sealed after the clinic-waste scandal. It is <b>bigger</b> than anything
+      you have cleared and <b>packed solid</b> with junk.<br><br>
+      A concrete 🚫 <b>Quarantine Barrier</b> blocks the ramp. Breaking it by hand will take a very long time;
+      a 🔨 <b>Jackhammer</b> (🛒 Tools, needs The Summit) cuts through it quickly.<br><br>
+      <i>Tip: the junk up there is dense enough to slow you down. A 🦾 Grabber Arm and a bigger cart will help.</i></div>`,
+    btn: 'Understood',
+  },
+  quarantine: {
+    title: '📜 The Quarantine Tip is open',
+    html: `<div class="letter"><b>Crackdown Unit</b><br><small>Ref DWE/CU/0302</small><hr>
+      Welcome to the Quarantine Tip. Clinic scrap, rubble sacks, gas cylinders, washing machines and
+      <b>concrete slabs</b> (🔨 Jackhammer) are piled everywhere. Wading through the piles slows you down.<br><br>
+      New help is available: 🤲 <b>Multi-Grab Rake</b>, 🛸 <b>Auto-Grab Drone</b>, 🦺 <b>Heavy Haulers</b> and a 📋 <b>Foreman</b>.
+      Quinn and Harlan have set up camp on the left; a shop branch is on the right.<br><br>
+      Further up, a 🌋 <b>Junk Landslide</b> has buried the next ramp. A 🛻 <b>Bulldozer</b> will shift it.</div>`,
+    btn: 'Get stuck in',
+  },
+  condemned: {
+    title: '📜 The Condemned Heights are open',
+    html: `<div class="letter"><b>Crackdown Unit</b><br><small>Ref DWE/CU/0303</small><hr>
+      The Condemned Heights were an illegal dumping estate. <b>Packed junk heaps</b> (🛻 Bulldozer) burst into six pieces each,
+      and the loose junk here is even heavier: vending machines, generators and anchor chains.<br><br>
+      Old Morris and Suki trade on the left. At the very top, a ⛓️ <b>Scrap Barricade</b> of buses and girders
+      seals off <b>Contempt Peak</b>. Only a ⚡ <b>Plasma Cutter</b> gets through it in good time.</div>`,
+    btn: 'Onwards',
+  },
+  contempt: {
+    title: '⚖️ Contempt Peak is open',
+    html: `<div class="letter"><b>Crackdown Unit — Final Notice</b><br><small>Ref DWE/CU/0304</small><hr>
+      Contempt Peak: the tip the council pretended did not exist. It is the <b>largest and densest</b> yard on the mountain,
+      full of <b>scrapped buses</b> (⚡ Plasma Cutter) and towering piles.<br><br>
+      Warden Vale and Big Bertha are camped on the left. Clear it and the Crackdown Unit will finally leave you alone.<br><br>— Inspector R. Grimshaw</div>`,
+    btn: '⚖️ Let\'s finish this',
   },
 };
 
@@ -149,11 +187,25 @@ export const OBJECTIVES = [
   { icon: '🚧', text: 'Smash the Wreck Pile-up (north ramp)', done: c => c.s.blockers[2] },
   { icon: '☣️', text: 'Buy a Hazmat Suit', done: c => c.tool('hazmat') >= 1, open: 'tools' },
   { icon: '📊', text: 'Clear 90% of The Ridge', done: c => c.pct(2) >= 0.9, prog: c => [c.pct(2), 0.9] },
-  { icon: '🏅', text: 'Optional: lodge the $25K bond to certify Phase 1', done: c => c.s.phaseDone, open: 'permits', prog: c => [Math.min(c.s.cash, 25000) / 25000, 1] },
+  { icon: '🏅', text: 'Optional: lodge the $25K bond to certify Phase 1', done: c => c.s.phaseDone || c.s.blockers[3], open: 'permits', prog: c => [Math.min(c.s.cash, 25000) / 25000, 1] },
   { icon: '🏗️', text: 'Move the Fallen Crane off the Summit ramp', done: c => c.s.blockers[3] },
   { icon: '🧲', text: 'Buy the Crane Magnet', done: c => c.tool('magnet') >= 1, open: 'tools' },
   { icon: '📦', text: 'Lift 3 shipping containers or beam stacks', done: c => (c.s.stats.lifted || 0) >= 3 },
   { icon: '📊', text: 'Clear 90% of The Summit', done: c => c.pct(3) >= 0.9, prog: c => [c.pct(3), 0.9] },
-  { icon: '🏆', text: 'Optional: lodge the $120K bond to certify Phase 2', done: c => c.s.phase2Done, open: 'permits', prog: c => [Math.min(c.s.cash, 120000) / 120000, 1] },
-  { icon: '🏆', text: 'Phase 2 certified! Phase 3 is coming soon', done: () => false },
+  { icon: '🏆', text: 'Optional: lodge the $120K bond to certify Phase 2', done: c => c.s.phase2Done || c.s.blockers[4], open: 'permits', prog: c => [Math.min(c.s.cash, 120000) / 120000, 1] },
+  // ---- Phase 3
+  { icon: '🔨', text: 'Buy a Jackhammer (or chip away by hand)', done: c => c.tool('jackhammer') >= 1 || c.s.blockers[4], open: 'tools' },
+  { icon: '🚫', text: 'Break the Quarantine Barrier (north of The Summit)', done: c => c.s.blockers[4] },
+  { icon: '🛤️', text: 'Extend the conveyor to the Quarantine Tip', done: c => c.s.segs.reduce((a, b) => a + b, 0) >= 43, open: 'belt' },
+  { icon: '🦾', text: 'Buy a Grabber Arm to reach into the piles', done: c => c.tool('reach') >= 1, open: 'tools' },
+  { icon: '🧱', text: 'Jackhammer 5 concrete slabs', done: c => (c.s.stats.broke || 0) >= 5 },
+  { icon: '📊', text: 'Clear 60% of The Quarantine Tip', done: c => c.pct(4) >= 0.6, prog: c => [c.pct(4), 0.6] },
+  { icon: '🛻', text: 'Buy a Bulldozer', done: c => c.tool('bulldozer') >= 1 || c.s.blockers[5], open: 'tools' },
+  { icon: '🌋', text: 'Shift the Junk Landslide', done: c => c.s.blockers[5] },
+  { icon: '🦺', text: 'Hire a Heavy Hauler', done: c => c.staff('hauler') >= 1, open: 'shop' },
+  { icon: '📊', text: 'Clear 60% of The Condemned Heights', done: c => c.pct(5) >= 0.6, prog: c => [c.pct(5), 0.6] },
+  { icon: '⚡', text: 'Buy a Plasma Cutter', done: c => c.tool('torch') >= 1 || c.s.blockers[6], open: 'tools' },
+  { icon: '⛓️', text: 'Cut through the Scrap Barricade', done: c => c.s.blockers[6] },
+  { icon: '📊', text: 'Clear 90% of Contempt Peak', done: c => c.pct(6) >= 0.9, prog: c => [c.pct(6), 0.9] },
+  { icon: '🏆', text: 'Contempt Peak cleared! More of the mountain is coming soon', done: () => false },
 ];
