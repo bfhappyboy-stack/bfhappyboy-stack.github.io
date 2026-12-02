@@ -626,16 +626,67 @@ function endPtr(e) {
 }
 canvas.addEventListener('pointerup', endPtr);
 canvas.addEventListener('pointercancel', endPtr);
+function screenOf(x, y, z) {
+  const [sx, sy, sz] = ui.project(new THREE.Vector3(x, y, z));
+  return sz <= 1 ? [sx, sy] : null;
+}
+function folkAtTap(cx, cy, wx, wz) {
+  let best = null, bestD = 1e9;
+  const consider = (f, d) => { if (d < bestD) { bestD = d; best = f; } };
+  for (const f of folk) {
+    if (!state.areas[f.k] || !f.m.visible) continue;
+    const sc = screenOf(f.x, f.y + 1.35, f.z);
+    if (sc && Math.hypot(cx - sc[0], cy - sc[1]) < 72) consider(f, Math.hypot(cx - sc[0], cy - sc[1]) / 80);
+    if (wx != null) {
+      const dw = Math.hypot(wx - f.x, wz - f.z);
+      if (dw < 2.3) consider(f, dw);
+    }
+    const L = sideLots(f.k);
+    const camp = screenOf(L.campX, f.y + 1.1, L.campZ);
+    if (camp && Math.hypot(cx - camp[0], cy - camp[1]) < 80) consider(f, Math.hypot(cx - camp[0], cy - camp[1]) / 80 + 0.15);
+    if (wx != null && Math.hypot(wx - L.campX, wz - L.campZ) < 2.4) consider(f, Math.hypot(wx - L.campX, wz - L.campZ) + 0.1);
+  }
+  return best;
+}
+function tillAtTap(cx, cy, wx, wz) {
+  for (const sh of shops) {
+    if (sh.k >= 0 && !state.areas[sh.k]) continue;
+    const sc = screenOf(sh.serve.x, sh.y + 1.2, sh.serve.z);
+    if (sc && Math.hypot(cx - sc[0], cy - sc[1]) < 64) return sh;
+    if (wx != null && Math.hypot(wx - sh.serve.x, wz - sh.serve.z) < 1.8) return sh;
+  }
+  return null;
+}
+let lastTap = null;
 function tapAt(cx, cy) {
+  lastTap = null;
   const ndc = new THREE.Vector2(cx / window.innerWidth * 2 - 1, -(cy / window.innerHeight) * 2 + 1);
   raycaster.setFromCamera(ndc, camera);
   groundPlane.constant = -P.y;
   const hit = new THREE.Vector3();
-  if (raycaster.ray.intersectPlane(groundPlane, hit)) {
+  const onGround = raycaster.ray.intersectPlane(groundPlane, hit);
+  const wx = onGround ? hit.x : null, wz = onGround ? hit.z : null;
+  const f = folkAtTap(cx, cy, wx, wz);
+  if (f) {
+    input.target = null;
+    talkFolk(f);
+    sfx.tap();
+    return lastTap = 'folk:' + f.def.id;
+  }
+  const sh = tillAtTap(cx, cy, wx, wz);
+  if (sh) {
+    input.target = { x: sh.serve.x, z: sh.serve.z };
+    tapMarker.position.set(sh.serve.x, heightAt(sh.serve.x, sh.serve.z) + 0.04, sh.serve.z); tapT = 0;
+    sfx.tap();
+    return lastTap = 'till:' + sh.id;
+  }
+  if (onGround) {
     input.target = { x: hit.x, z: hit.z };
     tapMarker.position.set(hit.x, heightAt(hit.x, hit.z) + 0.04, hit.z); tapT = 0;
     sfx.tap();
+    return lastTap = 'walk';
   }
+  return lastTap = null;
 }
 window.addEventListener('keydown', e => { input.keys[e.key.toLowerCase()] = true; unlockAudio(); });
 window.addEventListener('keyup', e => { input.keys[e.key.toLowerCase()] = false; });
@@ -1037,7 +1088,7 @@ function updateHands(dt) {
 // Trading is always worse than the proper craft + shop path, and never auto-fires just by walking past.
 function folkNear(f) { return Math.hypot(P.x - f.x, P.z - f.z) < 1.85; }
 function tradeBuy(f) {
-  if (!state.pack.length) { ui.toast(f.def.icon + ' Bring me something from your pack'); return false; }
+  if (!state.pack.length) { ui.toast(f.def.icon + ' ' + f.def.name.split(' ')[0] + ' needs junk in your pack to trade'); return false; }
   const t = state.pack.shift();
   const I = ITEMS[t];
   const price = Math.round(I.value * f.def.rate);
@@ -1050,7 +1101,7 @@ function tradeBuy(f) {
   return true;
 }
 function tradeCraft(f) {
-  if (!state.pack.length) { ui.toast(f.def.icon + ' Bring me a pile of the same material'); return false; }
+  if (!state.pack.length) { ui.toast(f.def.icon + ' ' + f.def.name.split(' ')[0] + ' needs matching junk in your pack (same material) to trade'); return false; }
   const counts = {};
   for (const t of state.pack) {
     const I = ITEMS[t];
@@ -1058,7 +1109,7 @@ function tradeCraft(f) {
     counts[I.mat] = (counts[I.mat] || 0) + 1;
   }
   const mat = Object.keys(counts).sort((a, b) => counts[b] - counts[a])[0];
-  if (!mat) { ui.toast(f.def.icon + ' I only work raw junk, not finds'); return false; }
+  if (!mat) { ui.toast(f.def.icon + ' ' + f.def.name.split(' ')[0] + ' needs matching raw junk in your pack (same material) to trade'); return false; }
   const stDef = STATIONS.find(st => st.mat === mat);
   let value = 0, n = 0, last = null;
   const keep = [];
@@ -1129,6 +1180,7 @@ function talkFolk(f) {
   else if (w.role === 'craft') ok = tradeCraft(f);
   else if (w.role === 'pawn') ok = tradePawn(f);
   if (ok) f.cool = 0.35;
+  return ok;
 }
 function folkPrompt(f) {
   const w = f.def;
@@ -1157,14 +1209,39 @@ function updateFolk(dt) {
 const LOCKED_STATIONS = { bench: 1, forge: 1 }; // need The Slopes open (Trash Wall down)
 function toolLock(id) { const k = T[id].needArea; return k && !state.areas[k] ? `Reach ${AREAS[k].name} first` : ''; }
 function stationLock(id) { const k = LOCKED_STATIONS[id]; return k && !state.areas[k] ? `Open ${AREAS[k].name} first` : ''; }
+function segsNeededTo(z) {
+  const need = Math.max(0, Math.ceil((-z) / BELT.segLen - 1e-9));
+  return Math.max(0, need - segTotal());
+}
+function reachInfo() {
+  let k = -1;
+  for (let i = 1; i < AREAS.length; i++) {
+    if (state.areas[i] && segsNeededTo(AREAS[i].z1) > 0) k = i;
+  }
+  if (k < 0) return null;
+  const n = segsNeededTo(AREAS[k].z1);
+  return { k, n, cost: Math.max(1, Math.ceil(BELT.catchup[k] * n)), name: AREAS[k].name };
+}
+function applySegs(n) {
+  for (let i = 0; i < n; i++) {
+    let k = 0; while (k < AREAS.length && state.segs[k] >= SEG_MAX[k]) k++;
+    if (k >= AREAS.length) break;
+    state.segs[k]++;
+  }
+  rebuildBelt();
+}
 function segInfo() {
   let k = 0; while (k < AREAS.length && state.segs[k] >= SEG_MAX[k]) k++;
   const total = segTotal(), dist = -beltEnd();
-  if (k >= AREAS.length) return { done: true, ok: false, total, dist, why: `The conveyor reaches the top of ${AREAS[LAST].name}`, cost: 0, areaName: '' };
+  if (k >= AREAS.length) return { done: true, ok: false, reach: false, n: 0, total, dist, why: `The conveyor reaches the top of ${AREAS[LAST].name}`, cost: 0, areaName: '' };
+  const reach = reachInfo();
+  if (reach) {
+    return { k: reach.k, ok: true, why: '', total, dist, cost: reach.cost, n: reach.n, reach: true, reachName: reach.name, areaName: 'the start of ' + reach.name };
+  }
   let why = '';
   if (k > 0 && !state.areas[k]) why = `Open ${AREAS[k].name} first (break the ${OBJECTS[AREAS[k].blocker].name})`;
   else if (k > 0 && !state.blockers[k]) why = `Clear the ${OBJECTS[AREAS[k].blocker].name} first`;
-  return { k, ok: !why, why, total, dist, cost: Math.ceil(BELT.segBase[k] * Math.pow(BELT.segGrowth, state.segs[k])), areaName: k > 0 && state.segs[k] === 0 ? 'up the ramp to ' + AREAS[k].name : AREAS[k].name };
+  return { k, ok: !why, why, total, dist, cost: Math.ceil(BELT.segBase[k] * Math.pow(BELT.segGrowth, state.segs[k])), n: 1, reach: false, areaName: k > 0 && state.segs[k] === 0 ? 'up the ramp to ' + AREAS[k].name : AREAS[k].name };
 }
 function permitInfo(k) {
   const g = AREA_GEN[k]; const done = Math.min(state.cleared[k].length + state.yp[k], g.units);
@@ -1211,7 +1288,7 @@ function buy(act, id, quiet) {
   if (state.cash < price) { if (!quiet) { sfx.error(); ui.shakeCash(); } return false; }
   state.cash -= price;
   if (act === 'tool') { state.tools[id] = tool(id) + 1; syncProps(); if (state.tools[id] === 1 && T[id].tier == null) ui.toast(`${T[id].icon} <b>${T[id].name}</b> unlocked!`); }
-  else if (act === 'seg') { const si = segInfo(); state.segs[si.k]++; rebuildBelt(); ui.toast('🛤️ Conveyor extended — drop junk anywhere along the new stretch'); }
+  else if (act === 'seg') { const si = segInfo(); applySegs(si.n || 1); if (!quiet) ui.toast(si.reach ? `🛤️ Conveyor reached the start of ${si.reachName}` : '🛤️ Conveyor extended — drop junk anywhere along the new stretch'); }
   else if (act === 'speed') state.beltSpeed++;
   else if (act === 'station') { state.stations[id] = (state.stations[id] || 0) + 1; syncStations(); }
   else if (act === 'shop') { state.shop[id] = shopL(id) + 1; syncRack(); if (id === 'shelves') shelfHinted = false; }
@@ -1337,7 +1414,9 @@ function updateLabels() {
     const needServe = open && q.length && !staffL('cashier') && state.stock.length;
     const close = open && Math.hypot(P.x - sh.serve.x, P.z - sh.serve.z) < 8;
     ui.setLabel('till-' + sh.id, needServe ? new THREE.Vector3(sh.serve.x, sh.y + 2.4, sh.serve.z) : null,
-      `🛎️ ${q.length} customer${q.length > 1 ? 's' : ''} — stand here to serve`, 'go small', () => {});
+      `🛎️ ${q.length} customer${q.length > 1 ? 's' : ''} — stand here to serve`, 'go small', () => {
+        input.target = { x: sh.serve.x, z: sh.serve.z };
+      });
     if (sh.ring) sh.ring.visible = !!(needServe || close);
     if (open) {
       const y = sh.y + (sh.k < 0 ? 4.4 : 3.6);
@@ -1666,7 +1745,8 @@ if ('serviceWorker' in navigator && location.protocol === 'https:' && !AUTOPLAY)
 window.__game = {
   state, P, objs, blockers, beltItems, customers, hands, stations, shops, folk, AREA_GEN, botLog, milestone: () => milestone,
   buy, priceOf, areaPct, segInfo, permitInfo, step, save, freezeSaves, ui, workRate, openArea, walkable, needTool, tool, capacity, packWeight,
-  onBuiltBelt, nearestBeltZ, dropPointNear, talkFolk, sideLots, WAYSIDE,
+  onBuiltBelt, nearestBeltZ, dropPointNear, talkFolk, sideLots, WAYSIDE, tapAt, reachInfo, segsNeededTo, folkAtTap, input,
+  lastTap: () => lastTap,
   solidAt: (x, z) => { const [px, pz] = pushOut(x, z, 0, 0); return Math.hypot(px - x, pz - z) > 0.08; },
   give: n => { state.cash += n; ui.refresh(true); },
   teleport: (x, z) => { P.x = x; P.z = z; P.y = heightAt(x, z); camY = P.y; camera.position.set(x + CAM_OFFSET.x, P.y + CAM_OFFSET.y, z + CAM_OFFSET.z); },

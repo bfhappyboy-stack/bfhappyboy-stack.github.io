@@ -100,6 +100,11 @@ The gate is the wall itself (Trash Wall, Wreck Pile-up, Fallen Crane):
 - The belt runs north from the depot (z 19.7) along x = 0. Each **segment** moves the hopper 5 m further in:
   8 segments in the Foothills ($20 × 1.16ⁿ), 10 in the Slopes ($120 × 1.16ⁿ, after the Trash Wall),
   10 in the Ridge ($400 × 1.16ⁿ). It climbs the ramps with the terrain.
+- Once an area is open, if the hopper has not yet reached that area's **entrance**, the Extend button buys every
+  remaining segment to that start as one bundle, at a catch-up rate of $35 / $70 / $140 per segment (Slopes /
+  Ridge / Summit). Reaching the Slopes start from the depot is $350; reaching the Ridge start from the end of
+  the Foothills is $840. Further segments *inside* the area keep the normal prices, so the rest of the belt is
+  still a progression, not free.
 - You can **drop your pack onto any built segment**, not only the green hopper at the north end. Items land
   at that point and ride south through any stations still ahead (dropping after a station skips it). You cannot
   drop on unbuilt belt past the hopper. Yard hands use the nearest built point too.
@@ -136,6 +141,8 @@ All stations ×1.9 per level, max level 6.
   - Ridge: **Cora** pawns a find or shop good instantly at ×1.25 (shop markup starts at ×1.5); **Brick** hires as another Yard Hand.
   - Summit: **Ivo** buys pack junk at ×1.2; **Lila** hires as a Yard Hand.
   Hiring uses the same `staff` prices as 🛒 Shop → Staff. Trading is convenient when the belt is a long walk, but it is always worse than crafting + selling in your shop, and cannot print infinite money.
+- A tap or touch on a character, their stall, or their floating name label opens trade or hire (it does not walk
+  you there). Empty-ground taps still walk. If you have nothing they want, they tell you what to bring.
 
 ## Income safety: council allowance
 The only renewable income is a small allowance: $0.40/s (Foothills), $1/s (Slopes open), $3/s (Ridge open).
