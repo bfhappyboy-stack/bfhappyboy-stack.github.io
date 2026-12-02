@@ -1,4 +1,4 @@
-import { SAVE_KEY, SAVE_VERSION, ITEMS, AREAS, STATIONS, OLD_PERMIT_PRICES } from './config.js';
+import { SAVE_KEY, SAVE_VERSION, ITEMS, AREAS, STATIONS, OLD_PERMIT_PRICES, MINI } from './config.js';
 
 // Phase 1 save. New key, so the old (pre-rebuild) save under 'junkyard-save-v1' is left untouched.
 //   v1 (2026-12-01 eve): the rebuild. cleared[areaIdx] = list of cleared object ids; loose[] = items lying
@@ -11,6 +11,7 @@ import { SAVE_KEY, SAVE_VERSION, ITEMS, AREAS, STATIONS, OLD_PERMIT_PRICES } fro
 //   v4 (2026-12-02): Phase 3 adds three areas above the Summit (7 in total). sanitize() pads every area
 //   array (areas/blockers/cleared/yp/segs) so money, tools, staff, open areas and belt are all kept.
 //   v5 (2026-12-02): prestige. tier 0, no Merit Badges, no perks; everything else is kept.
+//   v6 (2026-12-02): mini-game spots. spots {} (per-spot plays/cooldown/discovered) and boosts {} (active timed boosts); progress kept.
 export function defaultState() {
   return {
     v: SAVE_VERSION, cash: 0, totalEarned: 0,
@@ -21,6 +22,8 @@ export function defaultState() {
     lastSeen: 0, muted: false, pos: null, legacySeen: false, vetGift: 0, permitRefund: 0, permitRefunded: false,
     // prestige (v5): difficulty tier (0 = first contract), Merit Badges, permanent perks, finished contracts
     tier: 0, badges: 0, perks: {}, prestiges: 0, runs: [], lifeEarned: 0,
+    // mini-game spots (v6): spots['k:i'] = { u: plays used, cd: play-time when ready again, seen }, boosts[id] = { m: multiplier, left: seconds }
+    spots: {}, boosts: {},
   };
 }
 export function migrate(s) {
@@ -44,6 +47,7 @@ export function migrate(s) {
   }
   if (from < 4) { s.migratedV4 = true; } // v3 -> v4: new area arrays are padded by sanitize(); nothing is reset
   if (from < 5) { s.tier = 0; s.badges = 0; s.perks = {}; s.prestiges = 0; s.runs = []; } // v4 -> v5: prestige starts at tier 0
+  if (from < 6) { s.spots = {}; s.boosts = {}; } // v5 -> v6: mini-game spots start undiscovered, no boosts
   s.v = SAVE_VERSION; return s;
 }
 export function sanitize(s) {
@@ -66,6 +70,16 @@ export function sanitize(s) {
   out.badges = Number.isInteger(s.badges) && s.badges >= 0 ? s.badges : 0;
   out.prestiges = Number.isInteger(s.prestiges) && s.prestiges >= 0 ? s.prestiges : 0;
   out.runs = Array.isArray(s.runs) ? s.runs.slice(-20) : [];
+  out.spots = {};
+  if (s.spots && typeof s.spots === 'object') for (const [key, v] of Object.entries(s.spots)) {
+    if (!/^\d{1,2}:\d{1,3}$/.test(key) || !v || typeof v !== 'object') continue;
+    out.spots[key] = { u: Number.isInteger(v.u) && v.u >= 0 ? Math.min(v.u, MINI.uses) : 0, cd: isFinite(v.cd) && v.cd >= 0 ? +v.cd : 0, seen: v.seen ? 1 : 0 };
+  }
+  out.boosts = {};
+  for (const id of Object.keys(MINI.boosts)) {
+    const b = s.boosts && s.boosts[id];
+    if (b && isFinite(b.m) && isFinite(b.left) && b.left > 0) out.boosts[id] = { m: Math.min(2, Math.max(1, +b.m)), left: Math.min(MINI.boosts[id].cap, +b.left) };
+  }
   for (const k of ['cash', 'totalEarned', 'beltSpeed', 'story', 't', 'vetGift', 'permitRefund', 'lifeEarned']) if (!isFinite(out[k]) || out[k] < 0) out[k] = 0;
   for (const st of STATIONS) if (out.stations[st.id] != null && !(out.stations[st.id] >= 0)) delete out.stations[st.id];
   return out;

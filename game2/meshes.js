@@ -829,3 +829,63 @@ export function buildBarricade(width) {
   g.add(part(G.box, 0xffd60a, width, 0.15, 0.05, 0, 2.6, 1.0));
   return g;
 }
+
+// ---- Mini-game spots: five kinds of broken machines / junk-yard curiosities. Each has a glow ring + a bobbing beacon
+// (hidden until the player is close) so a spot reads as "something you can play" without looking like loose junk.
+export function buildSpot(kind) {
+  const g = new THREE.Group(), body = new THREE.Group(); g.add(body);
+  const rust = 0x8c5a3c;
+  if (kind === 'arcade') {
+    body.add(part(G.box, 0x5a189a, 0.95, 1.7, 0.85, 0, 0.85, 0, { roughness: 0.7 }));
+    body.add(part(G.box, 0x240046, 0.7, 0.5, 0.06, 0, 1.25, 0.44, {}));
+    body.add(part(G.box, 0x4cc9f0, 0.62, 0.42, 0.04, 0, 1.25, 0.46, { emissive: 0x168aad, emissiveIntensity: 0.7 }));
+    const panel = part(G.box, 0x3c096c, 0.9, 0.12, 0.5, 0, 0.82, 0.55); panel.rotation.x = -0.25; body.add(panel);
+    body.add(part(G.cyl, 0xe63946, 0.1, 0.3, 0.1, -0.2, 0.98, 0.58));
+    for (const [x, c] of [[0.05, 0xffd60a], [0.22, 0x80ed99], [0.38, 0xff6b6b]]) body.add(part(G.cyl, c, 0.13, 0.05, 0.13, x * 0.9, 0.93, 0.6));
+    body.add(part(G.box, rust, 0.5, 0.1, 0.04, 0.2, 1.62, 0.43));
+    body.rotation.z = 0.07; body.rotation.y = 0.0;
+  } else if (kind === 'slot') {
+    body.add(part(G.box, 0xb5179e, 0.95, 1.55, 0.75, 0, 0.78, 0, { roughness: 0.6, metalness: 0.2 }));
+    body.add(part(G.box, 0x240046, 0.72, 0.42, 0.06, 0, 1.1, 0.39));
+    for (let i = 0; i < 3; i++) body.add(part(G.box, 0xfff3b0, 0.2, 0.34, 0.05, -0.23 + i * 0.23, 1.1, 0.42, { emissive: 0xffd60a, emissiveIntensity: 0.25 }));
+    body.add(part(G.cyl, 0xced4da, 0.05, 0.7, 0.05, 0.56, 1.0, 0));
+    body.add(part(G.sph, 0xe63946, 0.2, 0.2, 0.2, 0.56, 1.4, 0));
+    body.add(part(G.box, 0xffd60a, 0.7, 0.16, 0.05, 0, 1.45, 0.4, { emissive: 0xffb703, emissiveIntensity: 0.4 }));
+    body.add(part(G.box, rust, 0.4, 0.2, 0.04, -0.2, 0.4, 0.39));
+    body.rotation.z = -0.05;
+  } else if (kind === 'toolbox') {
+    body.add(part(G.box, 0xd62828, 1.4, 0.6, 0.75, 0, 0.3, 0, { metalness: 0.5, roughness: 0.55 }));
+    body.add(part(G.box, 0xb51d1d, 1.45, 0.18, 0.8, 0, 0.68, 0, { metalness: 0.5 }));
+    const h = new THREE.Mesh(new THREE.TorusGeometry(0.28, 0.05, 6, 12, Math.PI), mat(0x343a40, { metalness: 0.8 })); h.position.set(0, 0.76, 0); body.add(h);
+    body.add(part(G.box, 0xffd60a, 0.22, 0.26, 0.08, 0, 0.5, 0.4, { metalness: 0.7 }));
+    body.add(part(G.box, rust, 0.5, 0.2, 0.04, 0.4, 0.3, 0.39));
+    body.rotation.y = 0.0;
+  } else if (kind === 'pinball') {
+    for (const [x, z] of [[-0.45, -0.8], [0.45, -0.8], [-0.45, 0.8], [0.45, 0.8]]) body.add(part(G.box, 0x6c757d, 0.1, 0.7, 0.1, x, 0.35, z));
+    const table = new THREE.Group(); table.position.y = 0.85; table.rotation.x = -0.22; body.add(table);
+    table.add(part(G.box, 0x1d3557, 1.1, 0.16, 1.9, 0, 0, 0, { roughness: 0.6 }));
+    table.add(part(G.box, 0x48cae4, 0.9, 0.04, 1.6, 0, 0.1, 0, { emissive: 0x0077b6, emissiveIntensity: 0.45, transparent: true, opacity: 0.8 }));
+    table.add(part(G.box, 0x3a0ca3, 1.1, 0.7, 0.14, 0, 0.35, -0.95));
+    table.add(part(G.cyl, 0xe63946, 0.22, 0.08, 0.22, -0.18, 0.15, -0.35));
+    table.add(part(G.cyl, 0xffd60a, 0.22, 0.08, 0.22, 0.2, 0.15, -0.55));
+    table.add(part(G.sph, 0xced4da, 0.14, 0.14, 0.14, 0.05, 0.2, 0.2, { metalness: 0.9 }));
+    body.rotation.y = 0.0;
+  } else { // tyres
+    for (let i = 0; i < 4; i++) {
+      const t = new THREE.Mesh(new THREE.TorusGeometry(0.45, 0.2, 7, 14), mat(i % 2 ? 0x1b1b1f : 0x2b2d33, { roughness: 0.95 }));
+      t.rotation.x = Math.PI / 2; t.position.set(Math.sin(i * 1.7) * 0.05, 0.2 + i * 0.36, Math.cos(i * 1.3) * 0.05); body.add(t);
+    }
+    const tgt = new THREE.Mesh(new THREE.RingGeometry(0.16, 0.34, 18), new THREE.MeshBasicMaterial({ color: 0xff3b30, side: THREE.DoubleSide }));
+    tgt.rotation.x = -Math.PI / 2; tgt.position.y = 1.6; body.add(tgt);
+    const tgt2 = new THREE.Mesh(new THREE.CircleGeometry(0.15, 14), new THREE.MeshBasicMaterial({ color: 0xffffff, side: THREE.DoubleSide }));
+    tgt2.rotation.x = -Math.PI / 2; tgt2.position.y = 1.61; body.add(tgt2);
+  }
+  g.userData.body = body;
+  const ring = new THREE.Mesh(new THREE.RingGeometry(1.15, 1.4, 28), new THREE.MeshBasicMaterial({ color: 0x80ed99, transparent: true, opacity: 0.85, side: THREE.DoubleSide, depthWrite: false }));
+  ring.rotation.x = -Math.PI / 2; ring.position.y = 0.05; ring.visible = false; g.add(ring);
+  const beacon = new THREE.Mesh(new THREE.OctahedronGeometry(0.28, 0), new THREE.MeshBasicMaterial({ color: 0xffe066 }));
+  beacon.position.y = 2.5; beacon.visible = false; g.add(beacon);
+  g.userData.ring = ring; g.userData.beacon = beacon;
+  g.traverse(c => { if (c.isMesh && c !== ring && c !== beacon) c.castShadow = true; });
+  return g;
+}

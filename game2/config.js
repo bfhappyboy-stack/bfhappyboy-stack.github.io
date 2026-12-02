@@ -3,7 +3,7 @@
 // The yard climbs NORTH: each area is a terrace higher than the one before.
 
 export const SAVE_KEY = 'junkyard-yard-v1';
-export const SAVE_VERSION = 5;
+export const SAVE_VERSION = 6;
 
 // ---- Loose items (things you carry) ---------------------------------------------------
 // value $, weight (pack units), mat = crafting-station input, find = valuable (goes to your shop)
@@ -433,3 +433,31 @@ export function applyTier(t) {
     if (o.bounty) o.bounty = Math.round(o.bounty * vm);
   }
 }
+
+// ---- Mini-game spots (v6): broken machines hidden in the junk. Each spot gives a short timed boost for a quick touch game.
+// Boosts are timed (counted in play time only, so nothing ticks or pays out while the game is closed), never stack
+// multiplicatively (same boost: duration extends up to the cap, strength = the better of the two), and every spot has a cooldown
+// and a limited number of plays, so they are an option to speed up, not a permanent win.
+export const MINI = {
+  counts: [2, 3, 3, 4, 6, 7, 9],     // spots per area (more in the denser areas)
+  buriedFrac: 0.4,                    // share of spots buried under junk (locked until the junk on top is cleared)
+  coverR: 2.3,                        // radius that counts as "junk on top"
+  cooldown: 300,                      // seconds of play time between plays of one spot
+  uses: 3,                            // plays before a spot is worn out
+  near: 2.6, seeR: 9,                 // play distance, glow/discover distance
+  minScore: 0.2,                      // below this a game gives no boost
+  boosts: {
+    speed:    { icon: '⚡', name: 'Speed',    max: 0.45, base: 20, span: 60, cap: 120, desc: 'walking and pickup speed' },
+    strength: { icon: '💪', name: 'Strength', max: 0.80, base: 15, span: 45, cap: 90,  desc: 'breaking and digging speed on everything' },
+    lucky:    { icon: '🍀', name: 'Lucky',    max: 0.20, base: 30, span: 60, cap: 120, desc: 'sell value of junk and goods' },
+  },
+  kinds: {
+    arcade:  { icon: '🕹️', name: 'Broken Arcade Cabinet', game: 'rush',   boost: 'speed' },
+    pinball: { icon: '🎱', name: 'Old Pinball Table',     game: 'whack',  boost: 'speed' },
+    toolbox: { icon: '🧰', name: 'Locked Toolbox',        game: 'simon',  boost: 'strength' },
+    tyres:   { icon: '🛞', name: 'Tyre-Stack Toss',       game: 'needle', boost: 'strength' },
+    slot:    { icon: '🎰', name: 'Rusty Slot Machine',    game: 'needle', boost: 'lucky' },
+  },
+};
+export const boostMult = (id, score) => 1 + MINI.boosts[id].max * (0.35 + 0.65 * Math.max(0, Math.min(1, score)));
+export const boostSecs = (id, score) => Math.round(MINI.boosts[id].base + MINI.boosts[id].span * Math.max(0, Math.min(1, score)));
