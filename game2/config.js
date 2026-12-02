@@ -174,6 +174,10 @@ export const BELT = {
   depotZ: 19, startEnd: 0, segLen: 5,
   // segment cost: area base * 1.16^(segments already built in that area)
   segBase: [20, 120, 400, 700], segGrowth: 1.16,
+  // Once an area is open, remaining segments needed to reach its *start* (the entrance)
+  // are sold as a bundle at this per-segment catch-up rate — cheap enough at typical
+  // arrival cash, without making the rest of the belt in that area free.
+  catchup: [0, 35, 70, 140],
   speed: { base: 40, growth: 1.8, max: 10, value: l => 1.0 + 0.45 * l },
 };
 // Stations sit on the belt in the hub. Items of a matching material are pulled in, processed,

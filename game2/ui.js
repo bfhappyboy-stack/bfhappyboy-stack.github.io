@@ -63,9 +63,11 @@ export function createUI(ctx) {
     const si = ctx.segInfo();
     const segCard = `<div class="card ${si.ok && state.cash >= si.cost ? 'can' : ''}" data-card="seg">
       <div class="ic">🛤️</div><div class="info"><div class="nm">Extend Conveyor <span class="lv">${si.total} seg</span></div>
-      <div class="ds">${si.why ? '🔒 ' + si.why : `Moves the ♻️ hopper ${BELT.segLen} m further into ${si.areaName}.`}</div>
-      <div class="fx">Hopper is ${si.dist.toFixed(0)} m into the yard</div></div>
-      ${btn('seg', '', si.done ? 'MAX' : '$' + fmt(si.cost), si.ok && state.cash >= si.cost, si.why || 'cash')}</div>`;
+      <div class="ds">${si.why ? '🔒 ' + si.why : (si.reach
+        ? `Brings the ♻️ hopper to the start of <b>${si.reachName}</b> (${si.n} segment${si.n > 1 ? 's' : ''}).`
+        : `Moves the ♻️ hopper ${BELT.segLen} m further into ${si.areaName}.`)}</div>
+      <div class="fx">Hopper is ${si.dist.toFixed(0)} m into the yard${si.reach ? ` · ${si.n} segs to the entrance` : ''}</div></div>
+      ${btn('seg', '', si.done ? 'MAX' : (si.reach ? 'Reach · $' : '$') + fmt(si.cost), si.ok && state.cash >= si.cost, si.why || 'cash')}</div>`;
     const sp = BELT.speed, L = state.beltSpeed;
     const speedCard = lvCard({ key: 'speed', icon: '⏩', name: 'Belt Speed', L, max: sp.max, desc: 'Junk reaches the depot (and your shop) faster.',
       cur: sp.value(L).toFixed(2) + ' m/s', nxt: sp.value(L + 1).toFixed(2) + ' m/s', price: cost(sp, L), act: 'speed', id: '' });
@@ -209,10 +211,27 @@ export function createUI(ctx) {
   function setLabel(key, pos, html, cls = '', onTap) {
     let L = labels.get(key);
     if (!L) {
-      const el = document.createElement('button'); el.className = 'wlabel';
-      if (onTap) el.addEventListener('click', onTap); else el.style.pointerEvents = 'none';
-      labelsEl.appendChild(el); L = { el, html: '' }; labels.set(key, L);
+      const el = document.createElement('button');
+      el.type = 'button';
+      el.className = 'wlabel';
+      const fire = ev => {
+        ev.preventDefault();
+        ev.stopPropagation();
+        if (!L.onTap) return;
+        const now = performance.now();
+        if (L._fired && now - L._fired < 400) return;
+        L._fired = now;
+        L.onTap();
+      };
+      el.addEventListener('pointerdown', ev => { ev.preventDefault(); ev.stopPropagation(); });
+      el.addEventListener('pointerup', fire);
+      el.addEventListener('click', fire);
+      labelsEl.appendChild(el);
+      L = { el, html: '', onTap: null, _fired: 0 };
+      labels.set(key, L);
     }
+    L.onTap = onTap || null;
+    L.el.style.pointerEvents = L.onTap ? 'auto' : 'none';
     if (!pos) { L.el.style.display = 'none'; return; }
     const [x, y, z] = project(pos);
     if (z > 1 || x < -60 || x > window.innerWidth + 60 || y < -40 || y > window.innerHeight + 40) { L.el.style.display = 'none'; return; }

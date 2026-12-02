@@ -1,5 +1,19 @@
 # Changelog: Junkyard Tycoon
 
+## 2026-12-02 (early): tap-to-trade fix, cheaper conveyor catch-up to a new area
+
+A player on The Slopes found that "tap to trade" on Greta and Mina only moved their character, and that extending the conveyor into the next area felt too expensive.
+
+### Fixed
+- **Tap to trade / hire actually works on iPhone.** World labels were often created while you were still far away, with `pointer-events: none` and no click handler; walking close later showed the name but taps fell through to the canvas and issued a walk. Labels now keep their handler and become tappable when they appear. A touch on the person or their stall also opens trade or hire. Empty ground still walks you there. If your pack is empty or has no matching junk, they say so instead of walking you.
+
+### Changed
+- **Extend to the start of a newly opened area is a reasonable bundle.** Once the wall is down, if the hopper has not reached that area's entrance, 🛤️ Conveyor → Extend buys every remaining segment to that start in one go, at $35 / $70 / $140 per segment (Slopes / Ridge / Summit). From the depot that is $350 to the Slopes entrance; from the end of the Foothills it is $840 to the Ridge entrance. Segments further *into* an area keep the old $20 / $120 / $400 / $700 × 1.16ⁿ prices, so the rest of the belt stays a progression. There is still no cash fee to enter an area.
+
+### Tests
+- `tools/tap-reach-test.mjs`: iPhone touch (pointerType touch) at 390×844 — label/character/stall taps trade or hire, empty-pack explains what is needed, empty ground still walks, conveyor catch-up is affordable and in-area prices remain.
+
+
 ## 2026-12-01 (late): drop anywhere, shops on the right, characters on the left
 
 Players asked to drop junk onto the conveyor at any point, to have a shop they can still see on the right of every area, and to meet interesting characters on the left who can be hired or traded with.
