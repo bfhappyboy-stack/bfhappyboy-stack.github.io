@@ -117,6 +117,43 @@ Density (pieces/m²): Summit 0.13 → 0.33 → 0.39 → 0.41.
   - Quarantine Tip reached 90% at 45 min, Condemned Heights at 87 min and Contempt Peak at 145 min.
   - By then it had earned ~$2.5M in Phase 3 and bought the new upgrades as it went. For comparison, the Summit takes the bot ~35–48 min.
 
+## Prestige: Ministry contracts (2026-12-02)
+Prestige must never turn the next run into a speedrun (user feedback 1 Dec). Each new contract is the same 7-area mountain at a
+higher **tier**, with no new climb area. You always start with 1 pickup at a time. Items never respawn within a run.
+
+- **Unlock:** Contempt Peak (area 6) is open and ≥85% cleared (`PRESTIGE.clear`). A Ministry letter ("The Ministry is impressed")
+  announces it. The objective chain ends with "Sign a new Ministry contract (🏛️ Yard tab)". Before that the card is **Locked** and
+  buy('prestige') does nothing.
+- **Confirm:** a danger dialog with what you keep, what you lose and the new tier's difficulty. "Sign & start over" does nothing
+  unless the "I understand this yard resets" box is ticked; Cancel keeps everything.
+- **Merit Badges 🎖️** = 4 + round(10 × whole-yard cleared fraction) + 2 × current tier + bonds lodged (0–2). A typical first
+  contract is about 14; a full clear of tier 0 with both bonds is 16.
+- **Tier scaling (t = tier, 0 = first contract):**
+  - Prices: tools, shop, staff, stations, belt segments, catch-up and bonds ×(1 + 0.4t).
+  - Item and bounty values: ×(1 + 0.1t).
+  - Loose junk count: ×(1 + 0.2·min(t,3)). Heavy objects, piles and mounds: ×(1 + 0.1·min(t,3)). Capped at tier 3 for phone performance.
+  - Wall work (tool and by hand): ×(1 + 0.3t). Other pickup and break time: ×(1 + 0.12t).
+  - Tier II units: 248/296/411/454/1630/2572/3548 (tier I: 211/259/367/402/1406/2217/3056).
+- **Kept:** tier, badges, perks, contract history (runs), lifetime earnings, letters read, mute. **Lost:** cash, tools,
+  stations, shop upgrades and stock, staff, belt, open areas and all yard progress.
+- **Perks** (47 badges for the whole tree, all small and capped):
+
+  | Perk | Cost per level | Max | Effect |
+  |---|---|---|---|
+  | 💰 Haggler | 3 / 5 / 8 | 3 | +4% sell value per level (max +12%) |
+  | ⏩ Head-Start Belt | 2 | 1 | Belt Speed Lv 1 at contract start |
+  | 💵 Rainy-Day Fund | 2 / 3 / 4 | 3 | $100 start cash per level (max $300) |
+  | ✋ Calloused Hands | 4 / 6 | 2 | −5% hand-dig time on walls per level (max −10%) |
+  | 🤝 Old Friends | 3 / 5 | 2 | +0.05 trader rate per level (max +0.10) |
+  | 👷 Golden Hard Hat | 1 | 1 | cosmetic |
+  | 🦺 Ministry Hi-Vis | 1 | 1 | cosmetic (blue vest) |
+
+- **Pacing check** (tools/pace-run.mjs, autoplay bot, sim minutes until Contempt Peak 85%): tier I with no perks took **249.0 min**.
+  Tier II with **every perk maxed** took **284.7 min** (+14%), and was behind at every milestone (e.g. Condemned 50%: 152.6 vs 176.7 min).
+- Applied with a full reload: the save is written, saves are frozen, the page reloads, and `applyTier(state.tier)` scales the
+  shared definitions before the world is generated (seed includes the tier).
+- The HUD shows a tier chip (🎖️ TI, TII…) left of the area name.
+
 ## Old-save players
 The pre-rebuild game saved under `junkyard-save-v1`. It is never modified. On first boot of the new game, if that
 key exists, a one-off **💌 welcome letter** (after the enforcement notice) explains the rebuild, says the old save
@@ -241,7 +278,8 @@ points to the nearest built stretch of conveyor when your pack is full; a yellow
 `vetGift`, `stats.lifted`; v1 migrates by padding). Fields: cash, tools, shop/staff/stations, belt segments and speed, open
 areas, cleared blockers, cleared object ids per area, yields picked, loose items on the ground, pack, shop stock,
 items on the belt and in stations, letters seen, stats, position. The pre-rebuild save (`junkyard-save-v1`) is
-left untouched.
+left untouched. Now **version 5**: v3→v4 added the 7-area arrays; v4→v5 adds `tier`, `badges`, `perks`, `prestiges`,
+`runs` (tier 0, nothing earned, all progress kept) and `lifeEarned`.
 
 ## Roadmap (not built yet) — what's next
 - **Beyond Contempt Peak** (Phase 3 shipped 2026-12-02; this note is the old idea list): the next tier behind the closed gate. Ideas: a scrap-train / cable-car

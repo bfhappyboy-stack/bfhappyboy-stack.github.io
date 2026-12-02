@@ -1,5 +1,21 @@
 # Changelog: Junkyard Tycoon
 
+## 2026-12-02: Prestige — Ministry contracts, Merit Badges and tiers
+
+### Added
+- **New contracts (prestige):** clear 85% of Contempt Peak and the Ministry offers a new contract on a harder copy of the yard.
+  Sign it in 🛒 Upgrades → 🏛️ Yard. A danger dialog lists what you keep and lose and the new tier's difficulty, and needs an
+  "I understand" tick before it resets anything.
+- **Tiers:** each contract is harder. Prices +40%, walls +30% and pickup time +12% per tier. More junk (+20% loose, +10% heavy per
+  tier, up to tier IV). Item values rise only +10% per tier. Same 7 areas, 1 pickup at a time, no respawns.
+- **Merit Badges 🎖️** (4 + up to 10 for how much of the yard you cleared + 2 per tier + 1 per bond) buy small permanent perks:
+  Haggler, Head-Start Belt, Rainy-Day Fund, Calloused Hands, Old Friends, a Golden Hard Hat and a Ministry Hi-Vis vest.
+- HUD tier chip, two new Ministry letters, and a final objective pointing at the new contract.
+
+### Changed
+- Save version 5 (v4 saves migrate to tier I with no badges and keep all progress). Offline cache junkyard-yard-v7.
+- Bond amounts and their objective text follow the tier's prices.
+
 ## 2026-12-02: Phase 3 — three bigger, much denser areas, plus new pickup tools, staff and store upgrades
 
 ### Added
