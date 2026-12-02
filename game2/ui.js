@@ -1,6 +1,6 @@
 // DOM overlay: HUD, upgrade sheet (Tools / Conveyor / Shop / Permits), letters, toasts, floats, labels.
 import * as THREE from '../vendor/three.module.min.js';
-import { TOOLS, STATIONS, SHOP, STAFF, AREAS, BELT, cost, stationTime, stationMult, stationBuffer, STATION_MAX, ITEMS, PHASES, OBJECTS } from './config.js';
+import { TOOLS, STATIONS, SHOP, STAFF, AREAS, BELT, cost, stationTime, stationMult, stationBuffer, STATION_MAX, ITEMS, PHASES, OBJECTS, PERKS, PRESTIGE, ROMAN } from './config.js';
 
 const SUFFIX = ['', 'K', 'M', 'B', 'T'];
 export function fmt(n) {
@@ -19,6 +19,11 @@ export function createUI(ctx) {
   const sheet = $('#store'), listEl = $('#storeList'), storeCash = $('#storeCash'), badge = $('#storeBadge');
   const objEl = $('#goal'), objIc = $('#goalIc'), objTx = $('#goalTx'), objBar = $('#goalBar'), objPr = $('#goalPr');
   let tab = 'tools', lastSig = '';
+  // HUD: contract / difficulty tier chip next to the area name
+  const tierEl = document.createElement('span'); tierEl.id = 'tierChip'; tierEl.className = 'tier-chip';
+  tierEl.title = 'Contract difficulty tier';
+  tierEl.textContent = '🎖️ T' + ROMAN((state.tier || 0) + 1);
+  areaEl.parentNode.insertBefore(tierEl, areaEl);
 
   function setTab(t) { tab = t; document.querySelectorAll('.tab').forEach(x => x.classList.toggle('on', x.dataset.tab === tab)); }
   function openStore(t, focus) {
@@ -122,14 +127,27 @@ export function createUI(ctx) {
       out += areaCard(k);
       const ph = PHASES.find(P => P.area === k); if (ph) out += certCard(ph);
     }
-    const next = `<div class="card locked"><div class="ic">🌋</div><div class="info"><div class="nm">Beyond ${AREAS[AREAS.length - 1].name}</div>
-      <div class="ds">The junk keeps going: the council is still surveying what lies past ${AREAS[AREAS.length - 1].name}. Coming in a future update.</div></div></div>`;
+    const I = ctx.prestigeInfo(), N = I.nextScale, pc = v => '+' + Math.round((v - 1) * 100) + '%';
+    const next = `<div class="sub">🎖️ New Contract (prestige) · Tier ${ROMAN(I.tier + 1)}</div>
+      <div class="card permit prestige ${I.ok ? 'can' : ''}" data-card="prestige"><div class="ic">📜</div><div class="info">
+      <div class="nm">Contract ${ROMAN(I.next + 1)} <span class="lv">${state.badges} 🎖️</span></div>
+      <div class="ds">${I.ok ? `Sign to earn <b>${I.badges} 🎖️ Merit Badges</b> and start a <b>harder</b> Tier ${ROMAN(I.next + 1)} yard. Clearing more first earns more badges.`
+        : '🔒 ' + I.why + '. Then the Ministry offers a harder yard and Merit Badges.'}</div>
+      <div class="fx">Tier ${ROMAN(I.next + 1)}: prices ${pc(N.price)} · junk ${pc(N.junk)} · walls ${pc(N.wall)} · values ${pc(N.value)}</div></div>
+      ${btn('prestige', '', I.ok ? 'Review' : 'Locked', I.ok, I.why)}</div>`;
+    const perks = `<div class="sub">🎖️ Merit perks · ${state.badges} badge${state.badges === 1 ? '' : 's'} to spend (kept forever)</div>` + PERKS.map(q => {
+      const L = ctx.perkL(q.id), price = ctx.perkPrice(q.id), maxed = L >= q.max, ok = !maxed && state.badges >= price;
+      return `<div class="card ${ok ? 'can' : ''}" data-card="perk-${q.id}"><div class="ic">${q.icon}</div><div class="info">
+        <div class="nm">${q.name} <span class="lv">${maxed ? 'MAX' : 'Lv ' + L + '/' + q.max}</span></div><div class="ds">${q.desc}</div>
+        <div class="fx">${q.fmt(q.value(L))}${maxed ? '' : ' → <b>' + q.fmt(q.value(L + 1)) + '</b>'}</div></div>
+        ${btn('perk', q.id, maxed ? 'MAX' : price + ' 🎖️', ok, maxed ? '' : 'badges')}</div>`;
+    }).join('');
     const stats = `<div class="stats">Earned $${fmt(state.totalEarned)} · picked ${fmt(state.stats.picked)} · crafted ${fmt(state.stats.crafted)} · served ${fmt(state.stats.served)}
       <br><button data-act="reset" data-id="" class="link">Reset progress</button></div>`;
-    return out + next + stats;
+    return out + next + perks + stats;
   }
   function render(force) {
-    const sig = tab + '|' + Math.floor(state.cash) + '|' + JSON.stringify([state.tools, state.shop, state.staff, state.stations, state.segs, state.beltSpeed, state.areas, state.blockers, state.stock.length, state.phaseDone, state.phase2Done]) + ctx.pctSig();
+    const sig = tab + '|' + Math.floor(state.cash) + '|' + JSON.stringify([state.badges, state.perks, state.tools, state.shop, state.staff, state.stations, state.segs, state.beltSpeed, state.areas, state.blockers, state.stock.length, state.phaseDone, state.phase2Done]) + ctx.pctSig();
     storeCash.textContent = '$' + fmt(state.cash);
     if (!force && sig === lastSig) return; lastSig = sig;
     if (!sheet.classList.contains('open')) return;

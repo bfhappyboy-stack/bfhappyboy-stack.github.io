@@ -6,7 +6,7 @@ import * as THREE from '../vendor/three.module.min.js';
 import {
   ITEMS, OBJECTS, AREAS, HUB, RAMP_HALF, RAMP_LEN, PHASES, TOOLS, vacuumRadius, magnetRadius, BELT, STATIONS, STATION_MAX,
   stationTime, stationMult, stationBuffer, SHOP, STAFF, HAND, HAULER, CUSTOMER, OFFLINE, cost,
-  sideLots, WAYSIDE, droneRadius,
+  sideLots, WAYSIDE, droneRadius, PRESTIGE, PERKS, applyTier, ROMAN,
 } from './config.js';
 import {
   mat, GEO, buildItem, buildItemFast, buildPlayer, buildPerson, buildMoundObj, buildLitter, buildCarWreck, buildBale, buildBarrel,
@@ -18,7 +18,7 @@ import {
 import { audio, unlockAudio, sfx } from './audio.js';
 import { loadState, saveState, resetState, freezeSaves, migrate, sanitize, defaultState, readLegacy } from './save.js';
 import { createUI, fmt } from './ui.js';
-import { LETTERS, OBJECTIVES, veteranLetter } from './story.js';
+import { LETTERS, OBJECTIVES, veteranLetter, contractReadyLetter, contractStartLetter } from './story.js';
 
 const params = new URLSearchParams(location.search);
 const AUTOPLAY = params.has('autoplay');
@@ -27,6 +27,11 @@ const NORENDER = params.has('norender');
 
 // ---------------------------------------------------------------- state
 const state = loadState();
+applyTier(state.tier); // prestige: a higher tier raises prices, junk, walls and (a little) item values
+const TIER = state.tier;
+const perkL = id => (state.perks && state.perks[id]) || 0;
+const PK = Object.fromEntries(PERKS.map(q => [q.id, q]));
+const perkV = id => PK[id].value(perkL(id));
 audio.muted = !!state.muted || AUTOPLAY;
 const T = Object.fromEntries(TOOLS.map(t => [t.id, t]));
 const ST = Object.fromEntries(STATIONS.map(s => [s.id, s]));
@@ -195,7 +200,8 @@ const RADIUS = { item: 0.35, mound: 1.25, litter: 1.25, wreck: 1.9, bale: 1.15, 
 const SPACING = { item: 1.0, mound: 3.0, litter: 3.0, wreck: 4.6, bale: 3.0, barrel: 1.9, container: 5.0, beams: 3.2, slab: 2.6, heap: 3.4, hulk: 4.8 };
 const GRID = 5; // spatial hash for placement (max spacing pair (5+5)/2 = 5 m fits in neighbouring cells)
 function generate(k) {
-  const A = AREAS[k], g = A.gen, r = rng(1000 + k * 77);
+  const A = AREAS[k], g = A.gen, r = rng(1000 + k * 77 + TIER * 7919); // tier 0 keeps the original layouts
+  const JM = PRESTIGE.junkMult(TIER), HM = PRESTIGE.heavyMult(TIER), cnt = (n, m) => Math.round(n * m);
   const list = [], grid = new Map(); let centresOut = [];
   const D = g.dense, L = sideLots(k);
   // keep clear of the right-hand shop and left-hand camp (dense areas only; older areas keep their exact layout)
@@ -225,13 +231,13 @@ function generate(k) {
     return null;
   }
   const add = (kind, type, yields) => { const s = spot(kind); if (s) list.push({ id: list.length, k, kind, type, yields: yields || [], x: s[0], z: s[1], rot: r() * 6.28 }); };
-  for (const [kind, n, ys] of g.heavy) for (let i = 0; i < n; i++) add(kind, null, ys.slice());
-  for (let i = 0; i < g.mounds; i++) { const ys = []; for (let j = 0; j < g.moundYield; j++) ys.push(g.moundPool[Math.floor(r() * g.moundPool.length)]); add('mound', null, ys); }
-  for (let i = 0; i < g.litter; i++) { const ys = []; for (let j = 0; j < g.litterYield; j++) ys.push('litter'); ys.push(g.litterBonus[Math.floor(r() * g.litterBonus.length)]); add('litter', null, ys); }
-  for (let i = 0; i < (g.barrels || 0); i++) add('barrel', null, []);
+  for (const [kind, n, ys] of g.heavy) for (let i = 0; i < cnt(n, HM); i++) add(kind, null, ys.slice());
+  for (let i = 0; i < cnt(g.mounds, HM); i++) { const ys = []; for (let j = 0; j < g.moundYield; j++) ys.push(g.moundPool[Math.floor(r() * g.moundPool.length)]); add('mound', null, ys); }
+  for (let i = 0; i < cnt(g.litter, HM); i++) { const ys = []; for (let j = 0; j < g.litterYield; j++) ys.push('litter'); ys.push(g.litterBonus[Math.floor(r() * g.litterBonus.length)]); add('litter', null, ys); }
+  for (let i = 0; i < cnt(g.barrels || 0, HM); i++) add('barrel', null, []);
   if (D) {
     // Phase 3 density: most loose junk is packed into overlapping, stacked piles; the rest is strewn tightly.
-    const bag = []; for (const [t, n] of g.loose) for (let i = 0; i < Math.round(n * (D.mult || 1)); i++) bag.push(t);
+    const bag = []; for (const [t, n] of g.loose) for (let i = 0; i < Math.round(n * (D.mult || 1) * JM); i++) bag.push(t);
     for (let i = bag.length - 1; i > 0; i--) { const j = Math.floor(r() * (i + 1)); [bag[i], bag[j]] = [bag[j], bag[i]]; }
     const centres = [];
     for (let i = 0; i < D.piles; i++) {
@@ -262,7 +268,7 @@ function generate(k) {
       if (!s) s = spot('item', D.spacing * 1.35);
       if (s) list.push({ id: list.length, k, kind: 'item', type: t, yields: [], x: s[0], z: s[1], rot: r() * 6.28, sy: +sy.toFixed(2) });
     }
-  } else for (const [t, n] of g.loose) for (let i = 0; i < n; i++) add('item', t);
+  } else for (const [t, n] of g.loose) for (let i = 0; i < cnt(n, JM); i++) add('item', t);
   for (const [t, kind] of g.finds) { const c = list.filter(o => o.kind === kind); if (c.length) c[Math.floor(r() * c.length)].yields.push(t); }
   const piles = D ? centresOut : [];
   const units = list.reduce((a, o) => a + 1 + o.yields.length, 0);
@@ -521,6 +527,9 @@ syncLots();
 
 // ---------------------------------------------------------------- player + tool props
 const player = buildPlayer(); scene.add(player);
+// prestige cosmetics
+if (perkL('goldhat')) for (const m of player.userData.hat) m.material = mat(0xd4af37, { metalness: 0.75, roughness: 0.3, emissive: 0x3a2a00 });
+if (perkL('vest')) for (const m of player.userData.vest) m.material = mat(0x1e6fd9);
 const PU = player.userData;
 const P = { x: 3, z: -6, y: 0, rot: Math.PI, walkT: 0, moving: false };
 if (state.pos && isFinite(state.pos.x) && isFinite(state.pos.z)) { P.x = state.pos.x; P.z = state.pos.z; }
@@ -781,12 +790,12 @@ function distTo(o) {
   return Math.hypot(o.x - P.x, o.z - P.z) - o.r;
 }
 function workRate(o) { // fraction of the job per second
-  if (o.kind === 'item') return 1 / ((0.35 + 0.22 * ITEMS[o.type].w) * tval('gloves'));
+  if (o.kind === 'item') return 1 / ((0.35 + 0.22 * ITEMS[o.type].w) * tval('gloves') * PRESTIGE.workMult(TIER));
   const d = defOf(o), L = tool(d.tool);
   if (o.kind === 'blocker') {
     // Right tool (and higher levels) is many times faster; bare hands are slow but always possible.
     if (L) return T[d.tool].value(L) / d.work;
-    return 1 / ((d.handWork || 240) * Math.max(d.handFloor || 0, tval('gloves')));
+    return 1 / ((d.handWork || 240) * Math.max(d.handFloor || 0, tval('gloves')) * perkV('callous'));
   }
   return L ? T[d.tool].value(L) / d.work : 0;
 }
@@ -1050,7 +1059,7 @@ function arrive(b) {
     }
     if (!shelfHinted) { shelfHinted = true; ui.toast('🏪 Shop shelves are full! Extra goods are sold at scrap price. Buy more 🗄️ Shelves.'); }
   }
-  const v = b.src === 'raw' ? Math.round(b.value * SF.sorter.value(staffL('sorter'))) : b.value;
+  const v = Math.round((b.src === 'raw' ? b.value * SF.sorter.value(staffL('sorter')) : b.value) * perkV('haggler'));
   state.cash += v; state.totalEarned += v; depotAcc += v; ui.bumpCash();
 }
 let shelfHinted = false;
@@ -1080,7 +1089,7 @@ function updateStations(dt) {
 const customers = [];
 let custTimer = 4, custUid = 0;
 const SHIRTS = [0xe63946, 0x3a86ff, 0x8338ec, 0xffbe0b, 0x2a9d8f, 0xf72585, 0x6a994e, 0xfb8500];
-const markup = () => SH.display.value(shopL('display'));
+const markup = () => SH.display.value(shopL('display')) * perkV('haggler');
 function openShops() { return shops.filter(sh => sh.k < 0 || state.areas[sh.k]); }
 function shopOf(c) { return c.shop || shops[0]; }
 function queued(sh) {
@@ -1251,16 +1260,17 @@ function updateHands(dt) {
 // ---------------------------------------------------------------- wayside hire + trade (left of each area)
 // Trading is always worse than the proper craft + shop path, and never auto-fires just by walking past.
 function folkNear(f) { return Math.hypot(P.x - f.x, P.z - f.z) < 1.85; }
+const rateOf = f => Math.round((f.def.rate + perkV('friends')) * 100) / 100; // Old Friends perk
 function tradeBuy(f) {
   if (!state.pack.length) { ui.toast(f.def.icon + ' ' + f.def.name.split(' ')[0] + ' needs junk in your pack to trade'); return false; }
   const t = state.pack.shift();
   const I = ITEMS[t];
-  const price = Math.round(I.value * f.def.rate);
+  const price = Math.round(I.value * rateOf(f));
   earn(price, new THREE.Vector3(f.x, f.y + 2.4, f.z), I.find ? 'rare' : 'cash');
   state.stats.sold++;
   state.stats.traded = (state.stats.traded || 0) + 1;
   syncStack();
-  ui.toast(`${f.def.icon} ${f.def.name.split(' ')[0]} paid $${fmt(price)} (×${f.def.rate} depot)`);
+  ui.toast(`${f.def.icon} ${f.def.name.split(' ')[0]} paid $${fmt(price)} (×${rateOf(f)} depot)`);
   sfx.cash();
   return true;
 }
@@ -1285,7 +1295,7 @@ function tradeCraft(f) {
   state.pack = keep;
   const good = {
     t: last, name: stDef ? stDef.out : 'Salvaged goods', emoji: stDef ? stDef.outEmoji : '📦',
-    value: Math.round(value * f.def.rate), src: stDef ? stDef.id : 'goods',
+    value: Math.round(value * rateOf(f)), src: stDef ? stDef.id : 'goods',
   };
   if (state.stock.length < shopCap()) {
     state.stock.push(good); syncRack();
@@ -1316,10 +1326,10 @@ function tradePawn(f) {
     syncRack();
   }
   if (!it) { ui.toast(f.def.icon + ' Bring a rare find, or have a shop good on the shelves'); return false; }
-  const price = Math.round(it.value * f.def.rate);
+  const price = Math.round(it.value * rateOf(f));
   earn(price, new THREE.Vector3(f.x, f.y + 2.4, f.z), it.src === 'find' ? 'rare' : 'cash');
   state.stats.traded = (state.stats.traded || 0) + 1;
-  ui.toast(`${f.def.icon} Pawned ${it.emoji} ${it.name} for $${fmt(price)} (×${f.def.rate}, from the ${from})`);
+  ui.toast(`${f.def.icon} Pawned ${it.emoji} ${it.name} for $${fmt(price)} (×${rateOf(f)}, from the ${from})`);
   sfx.cash();
   return true;
 }
@@ -1355,9 +1365,9 @@ function folkPrompt(f) {
     if (price == null) return `${w.icon} <b>${w.name}</b><br>${upLock(st) || st.name}`;
     return `${w.icon} <b>${w.name}</b><br>${lv ? 'Train' : 'Hire'} ${st.name} — $${fmt(price)}`;
   }
-  if (w.role === 'buy') return `${w.icon} <b>${w.name}</b><br>Sells your pack at ×${w.rate} depot — tap to trade`;
-  if (w.role === 'craft') return `${w.icon} <b>${w.name}</b><br>Crafts matching junk at ×${w.rate} — tap to trade`;
-  if (w.role === 'pawn') return `${w.icon} <b>${w.name}</b><br>Pawns finds & shop goods at ×${w.rate} — tap to trade`;
+  if (w.role === 'buy') return `${w.icon} <b>${w.name}</b><br>Sells your pack at ×${rateOf({ def: w })} depot — tap to trade`;
+  if (w.role === 'craft') return `${w.icon} <b>${w.name}</b><br>Crafts matching junk at ×${rateOf({ def: w })} — tap to trade`;
+  if (w.role === 'pawn') return `${w.icon} <b>${w.name}</b><br>Pawns finds & shop goods at ×${rateOf({ def: w })} — tap to trade`;
   return `${w.icon} <b>${w.name}</b>`;
 }
 function updateFolk(dt) {
@@ -1429,6 +1439,73 @@ function openArea(k) {
 const AREA_LETTER = { slopes: 'slopes', ridge: 'ridge', summit: 'summit', quarantine: 'quarantine', condemned: 'condemned', contempt: 'contempt' };
 // Phase 3 shop/staff upgrades unlock once you reach the right area
 function upLock(u) { const k = u && u.needArea; return k && !state.areas[k] ? `Reach ${AREAS[k].name} first` : ''; }
+// ---------------------------------------------------------------- prestige: new contracts
+function yardPct() {
+  let done = 0, all = 0;
+  for (let k = 0; k < AREAS.length; k++) { all += AREA_GEN[k].units; done += Math.min(AREA_GEN[k].units, state.cleared[k].length + state.yp[k]); }
+  return all ? done / all : 0;
+}
+function prestigeInfo() {
+  const P0 = PRESTIGE, A = AREAS[P0.area], pct = areaPct(P0.area), open = !!state.areas[P0.area];
+  const bonds = (state.phaseDone ? 1 : 0) + (state.phase2Done ? 1 : 0), yp = yardPct();
+  const badges = P0.badges(yp, TIER, bonds);
+  let why = '';
+  if (!open) why = `Open ${A.name} and clear ${Math.round(P0.clear * 100)}% of it`;
+  else if (pct < P0.clear) why = `Clear ${Math.round(P0.clear * 100)}% of ${A.name} (now ${Math.floor(pct * 100)}%)`;
+  const nt = TIER + 1;
+  return { ok: !why, why, badges, yardPct: yp, bonds, pct, tier: TIER, next: nt,
+    nextScale: { price: P0.priceMult(nt), value: P0.valueMult(nt), junk: P0.junkMult(nt), heavy: P0.heavyMult(nt), wall: P0.wallMult(nt), work: P0.workMult(nt) } };
+}
+function perkPrice(id) { const q = PK[id], L = perkL(id); return L >= q.max ? null : q.cost[L]; }
+function buyPerk(id) {
+  const price = perkPrice(id);
+  if (price == null || state.badges < price) { sfx.error(); if (price != null) ui.toast(`Need ${price} 🎖️ Merit Badges`); return false; }
+  state.badges -= price; state.perks[id] = perkL(id) + 1;
+  sfx.claim(); ui.toast(`${PK[id].icon} <b>${PK[id].name}</b> Lv ${perkL(id)} — ${PK[id].fmt(perkV(id))}`);
+  if (id === 'goldhat') for (const m of player.userData.hat) m.material = mat(0xd4af37, { metalness: 0.75, roughness: 0.3, emissive: 0x3a2a00 });
+  if (id === 'vest') for (const m of player.userData.vest) m.material = mat(0x1e6fd9);
+  save(); ui.refresh(true);
+  return true;
+}
+const pctx = v => '+' + Math.round((v - 1) * 100) + '%';
+function confirmPrestige() {
+  const I = prestigeInfo();
+  if (!I.ok) { sfx.error(); ui.toast('🔒 ' + I.why); return; }
+  ui.closeStore();
+  const N = I.nextScale;
+  ui.modal({
+    title: `⚠️ Sign Contract ${ROMAN(I.next + 1)}?`,
+    html: `<div class="letter prestige-confirm">
+      <b>You earn ${I.badges} 🎖️ Merit Badges</b> <small>(4 + ${Math.round(10 * I.yardPct)} for ${Math.round(I.yardPct * 100)}% of the yard cleared + ${2 * TIER} tier bonus + ${I.bonds} bonds)</small><hr>
+      <b>✅ You keep</b>: Merit Badges (${state.badges} → ${state.badges + I.badges}), every perk and cosmetic, letters you have read, and your lifetime earnings.<br>
+      <b>❌ You lose</b>: $${fmt(state.cash)} cash, all tools, stations, shop upgrades, staff, the conveyor, open areas, shop stock and this yard's progress.
+      You start again with one pickup at a time.<br>
+      <b>📈 Tier ${ROMAN(I.next + 1)} difficulty</b> (vs Tier I): prices ${pctx(N.price)} · junk ${pctx(N.junk)} (heavy objects ${pctx(N.heavy)}) ·
+      walls ${pctx(N.wall)} work · pickup/break time ${pctx(N.work)} · item values only ${pctx(N.value)}.<br>
+      <label class="ack"><input type="checkbox" id="prestigeAck"> I understand this yard resets and cannot be undone.</label></div>`,
+    buttons: [{ label: 'Cancel' }, { label: 'Sign & start over', cls: 'danger', onClick: () => {
+      const ack = document.getElementById('prestigeAck');
+      if (!ack || !ack.checked) { sfx.error(); ui.toast('Tick “I understand” to sign the new contract'); setTimeout(confirmPrestige, 200); return; }
+      doPrestige();
+    } }],
+  });
+}
+function doPrestige() {
+  const I = prestigeInfo(); if (!I.ok) return false;
+  const runs = (state.runs || []).concat([{ tier: TIER, t: Math.round(state.t), earned: Math.round(state.totalEarned), yard: +I.yardPct.toFixed(3), badges: I.badges }]).slice(-20);
+  const keep = {
+    tier: TIER + 1, badges: state.badges + I.badges, perks: { ...state.perks }, prestiges: (state.prestiges || 0) + 1, runs,
+    lifeEarned: (state.lifeEarned || 0) + state.totalEarned, muted: state.muted, letters: state.letters.slice(), legacySeen: true,
+    permitRefunded: true, vetGift: state.vetGift, stats: { ...defaultState().stats, finds: 0 },
+  };
+  const s = Object.assign(defaultState(), keep);
+  s.cash = PK.cushion.value(perkL('cushion'));
+  s.beltSpeed = PK.belt.value(perkL('belt'));
+  s.lastGot = I.badges;
+  saveState(s); freezeSaves();
+  if (!window.__noReload) location.reload();
+  return s;
+}
 function phaseDone(n) { return n === 1 ? !!state.phaseDone : n === 2 ? !!state.phase2Done : false; }
 function certInfo(n) {
   const ph = PHASES[n - 1], k = ph.area, A = AREAS[k], done = phaseDone(n);
@@ -1451,6 +1528,8 @@ function priceOf(act, id) {
 }
 function buy(act, id, quiet) {
   if (act === 'reset') { confirmReset(); return false; }
+  if (act === 'prestige') { confirmPrestige(); return false; }
+  if (act === 'perk') return buyPerk(id);
   const price = priceOf(act, id);
   if (price == null) { if (!quiet) { sfx.error(); } return false; }
   if (state.cash < price) { if (!quiet) { sfx.error(); ui.shakeCash(); } return false; }
@@ -1524,6 +1603,19 @@ function updateStory(dt) {
   if (state.areas[2] && areaPct(2) >= PHASES[0].clear) letter('bond');
   if (state.areas[3] && areaPct(3) >= PHASES[1].clear) letter('bond2');
   if (state.areas[3] && (areaPct(3) >= 0.5 || P.z < RAMPS[4].zBot + 14)) letter('barrier');
+  // prestige letters: one when a new contract becomes available, one at the start of each new contract
+  if (TIER > 0 && !state.letters.includes('contract' + TIER) && state.t > 0.6) {
+    state.letters.push('contract' + TIER);
+    const L = contractStartLetter(TIER, state.lastGot || 0, state.badges);
+    if (AUTOPLAY) botLog.push([Math.round(state.t), 'letter:contract' + TIER]); else ui.modal({ title: L.title, html: L.html, buttons: [{ label: L.btn }] });
+    save();
+  }
+  if (!state.letters.includes('ready' + TIER) && state.areas[PRESTIGE.area] && areaPct(PRESTIGE.area) >= PRESTIGE.clear) {
+    state.letters.push('ready' + TIER);
+    const L = contractReadyLetter(TIER, prestigeInfo().badges);
+    if (AUTOPLAY) botLog.push([Math.round(state.t), 'letter:ready' + TIER]); else { ui.modal({ title: L.title, html: L.html, buttons: [{ label: L.btn }] }); sfx.claim(); }
+    save();
+  }
   if (state.t > 0.6 && !state.legacySeen && !AUTOPLAY) veteran();
   const o = currentObjective(); ui.setObjective(o, o.prog ? o.prog(objCtx) : null);
   const k = Math.max(0, areaAt(P.z)); ui.setArea(P.z >= 0 ? 'Yard Entrance' : AREAS[k].name, P.z >= 0 ? null : areaPct(k));
@@ -1610,13 +1702,13 @@ function updateLabels() {
 const ui = createUI({
   state, camera, tool, staff: staffL, toolLock, stationLock, segInfo, permitInfo, pct: areaPct,
   pctSig: () => AREAS.map((_, k) => Math.floor(areaPct(k) * 100)).join(','),
-  upLock,
+  upLock, prestigeInfo, perkL, perkPrice,
   shopInfo: () => ({ cap: shopCap(), worth: state.stock.reduce((a, s) => a + s.value * markup(), 0), queue: queued().length }),
   capacity, packWeight, anyAffordable, allowance,
   certInfo,
   onMute: () => { state.muted = audio.muted = !audio.muted; save(); ui.refresh(true); },
   onObjective: () => { const o = currentObjective(); if (o.open) ui.openStore(o.open); else ui.toast(o.icon + ' ' + o.text); },
-  onDenied: why => { sfx.error(); if (why === 'cash') { ui.shakeCash(); ui.toast('Not enough cash yet'); } else if (why) ui.toast('🔒 ' + why); },
+  onDenied: why => { sfx.error(); if (why === 'cash') { ui.shakeCash(); ui.toast('Not enough cash yet'); } else if (why === 'badges') ui.toast('Not enough 🎖️ Merit Badges yet — sign a new contract to earn more'); else if (why) ui.toast('🔒 ' + why); },
   onAct: (act, id) => buy(act, id),
 });
 
@@ -1924,6 +2016,7 @@ window.__game = {
   buy, priceOf, areaPct, segInfo, permitInfo, step, save, freezeSaves, ui, workRate, openArea, walkable, needTool, tool, capacity, packWeight,
   onBuiltBelt, nearestBeltZ, dropPointNear, talkFolk, sideLots, WAYSIDE, tapAt, reachInfo, segsNeededTo, folkAtTap, input,
   lastTap: () => lastTap,
+  player, prestigeInfo, doPrestige, confirmPrestige, buyPerk, perkL, perkV, yardPct, TIER, PRESTIGE, PERKS, markup, rateOf,
   reach, multiGrab, wade, crewStats, shopCap, finishWork, nearbyTargets, syncStaff, arrive, SEG_MAX, beltEnd, segTotal, AREAS, OBJECTS, ITEMS, TOOLS, STAFF, SHOP, cullObjs,
   solidAt: (x, z) => { const [px, pz] = pushOut(x, z, 0, 0); return Math.hypot(px - x, pz - z) > 0.08; },
   give: n => { state.cash += n; ui.refresh(true); },

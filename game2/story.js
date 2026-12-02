@@ -1,3 +1,5 @@
+import { PHASES, PRESTIGE, ROMAN } from './config.js';
+const kfmt = n => '$' + (n >= 1000 ? Math.round(n / 1000) + 'K' : n);
 // Story letters from the Department of Waste Enforcement (DWE) and the objective chain.
 // Letters are shown once each (state.letters). Objectives guide the player; they pay nothing,
 // because this yard's economy is finite and should feel earned.
@@ -187,12 +189,12 @@ export const OBJECTIVES = [
   { icon: '🚧', text: 'Smash the Wreck Pile-up (north ramp)', done: c => c.s.blockers[2] },
   { icon: '☣️', text: 'Buy a Hazmat Suit', done: c => c.tool('hazmat') >= 1, open: 'tools' },
   { icon: '📊', text: 'Clear 90% of The Ridge', done: c => c.pct(2) >= 0.9, prog: c => [c.pct(2), 0.9] },
-  { icon: '🏅', text: 'Optional: lodge the $25K bond to certify Phase 1', done: c => c.s.phaseDone || c.s.blockers[3], open: 'permits', prog: c => [Math.min(c.s.cash, 25000) / 25000, 1] },
+  { icon: '🏅', get text() { return `Optional: lodge the ${kfmt(PHASES[0].bond)} bond to certify Phase 1`; }, done: c => c.s.phaseDone || c.s.blockers[3], open: 'permits', prog: c => [Math.min(c.s.cash, PHASES[0].bond) / PHASES[0].bond, 1] },
   { icon: '🏗️', text: 'Move the Fallen Crane off the Summit ramp', done: c => c.s.blockers[3] },
   { icon: '🧲', text: 'Buy the Crane Magnet', done: c => c.tool('magnet') >= 1, open: 'tools' },
   { icon: '📦', text: 'Lift 3 shipping containers or beam stacks', done: c => (c.s.stats.lifted || 0) >= 3 },
   { icon: '📊', text: 'Clear 90% of The Summit', done: c => c.pct(3) >= 0.9, prog: c => [c.pct(3), 0.9] },
-  { icon: '🏆', text: 'Optional: lodge the $120K bond to certify Phase 2', done: c => c.s.phase2Done || c.s.blockers[4], open: 'permits', prog: c => [Math.min(c.s.cash, 120000) / 120000, 1] },
+  { icon: '🏆', get text() { return `Optional: lodge the ${kfmt(PHASES[1].bond)} bond to certify Phase 2`; }, done: c => c.s.phase2Done || c.s.blockers[4], open: 'permits', prog: c => [Math.min(c.s.cash, PHASES[1].bond) / PHASES[1].bond, 1] },
   // ---- Phase 3
   { icon: '🔨', text: 'Buy a Jackhammer (or chip away by hand)', done: c => c.tool('jackhammer') >= 1 || c.s.blockers[4], open: 'tools' },
   { icon: '🚫', text: 'Break the Quarantine Barrier (north of The Summit)', done: c => c.s.blockers[4] },
@@ -206,6 +208,32 @@ export const OBJECTIVES = [
   { icon: '📊', text: 'Clear 60% of The Condemned Heights', done: c => c.pct(5) >= 0.6, prog: c => [c.pct(5), 0.6] },
   { icon: '⚡', text: 'Buy a Plasma Cutter', done: c => c.tool('torch') >= 1 || c.s.blockers[6], open: 'tools' },
   { icon: '⛓️', text: 'Cut through the Scrap Barricade', done: c => c.s.blockers[6] },
-  { icon: '📊', text: 'Clear 90% of Contempt Peak', done: c => c.pct(6) >= 0.9, prog: c => [c.pct(6), 0.9] },
-  { icon: '🏆', text: 'Contempt Peak cleared! More of the mountain is coming soon', done: () => false },
+  { icon: '📊', text: `Clear ${Math.round(PRESTIGE.clear * 100)}% of Contempt Peak to earn a new contract`, done: c => c.pct(6) >= PRESTIGE.clear, prog: c => [c.pct(6), PRESTIGE.clear] },
+  { icon: '🎖️', text: 'Sign a new Ministry contract for Merit Badges (🏛️ Yard tab)', done: () => false, open: 'permits' },
 ];
+
+// ---- Prestige letters (built per tier)
+export function contractReadyLetter(tier, badges) {
+  return {
+    title: '🎖️ The Ministry is impressed',
+    html: `<div class="letter"><b>Ministry of Land Remediation</b><br><small>Ref MLR/NC/${tier + 1}01</small><hr>
+      Contempt Peak meets the clean-land standard. The Crackdown Unit is standing down.<br><br>
+      The Ministry is offering you a <b>new contract</b>: a sister yard of the same shape, condemned and
+      <b>far fuller</b> — <b>Tier ${ROMAN(tier + 2)}</b>. Prices are higher, walls are tougher and there is more junk.<br><br>
+      Signing pays <b>${badges} 🎖️ Merit Badges</b> for permanent perks. Your current yard, cash, tools and staff stay behind.
+      <i>There is no rush: you can keep clearing this yard first (more cleared = more badges).</i><br><br>
+      See 🛒 Upgrades → 🏛️ Yard.</div>`,
+    btn: 'I\u2019ll think about it',
+  };
+}
+export function contractStartLetter(tier, got, total) {
+  return {
+    title: `📜 Contract ${ROMAN(tier + 1)}: a new yard`,
+    html: `<div class="letter"><b>Ministry of Land Remediation</b><br><small>Ref MLR/NC/${tier + 1}00</small><hr>
+      Welcome to your <b>Tier ${ROMAN(tier + 1)}</b> yard. Same mountain plan, worse mess: more junk, tougher walls,
+      and every supplier has put their prices up. Junk is worth a little more here too.<br><br>
+      You earned <b>${got} 🎖️ Merit Badges</b> (you now have <b>${total}</b>). Spend them on perks in
+      🛒 Upgrades → 🏛️ Yard. Start small: one item at a time.</div>`,
+    btn: 'Get to work',
+  };
+}
