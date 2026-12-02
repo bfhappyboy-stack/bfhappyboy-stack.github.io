@@ -52,7 +52,7 @@ button { font: inherit; border: 0; cursor: pointer; touch-action: manipulation; 
 
 #hint { position: fixed; left: 50%; bottom: calc(env(safe-area-inset-bottom) + 100px); transform: translateX(-50%); width: min(88vw, 360px); background: rgba(27,38,59,.86); color: #fff; padding: 10px 14px; border-radius: 14px; font-size: 14px; font-weight: 600; text-align: center; opacity: 0; transition: opacity .3s; pointer-events: none; }
 #hint.show { opacity: 1; }
-#toast { position: fixed; left: 50%; top: calc(env(safe-area-inset-top) + 100px); transform: translate(-50%, -20px); background: #fff; padding: 10px 18px; border-radius: 16px; font-weight: 800; text-align: center; box-shadow: 0 6px 20px rgba(0,0,0,.2); opacity: 0; transition: all .25s; pointer-events: none; width: max-content; max-width: 90vw; }
+#toast { position: fixed; z-index: 7; left: 50%; top: calc(env(safe-area-inset-top) + 100px); transform: translate(-50%, -20px); background: #fff; padding: 10px 18px; border-radius: 16px; font-weight: 800; text-align: center; box-shadow: 0 6px 20px rgba(0,0,0,.2); opacity: 0; transition: all .25s; pointer-events: none; width: max-content; max-width: 90vw; }
 #toast.show { opacity: 1; transform: translate(-50%, 0); }
 #toast small { font-weight: 600; color: #555; }
 
@@ -133,6 +133,12 @@ button { font: inherit; border: 0; cursor: pointer; touch-action: manipulation; 
 .pbtn:active { transform: translateY(3px); }
 .pnote { font-size: 12px; color: #666; line-height: 1.5; margin-top: 12px; background: #f6f2e8; border-radius: 12px; padding: 10px 12px; }
 #zoneName { flex-shrink: 0; }
+/* long area names (Condemned Heights) used to push the allowance off the pill: the bar shrinks to nothing first, then the name ellipsizes */
+#hud .row2 .zone #areaName { min-width: 0; flex: 0 0 auto; overflow: hidden; text-overflow: ellipsis; }
+#hud .row2 .zone.tight .bar.thin { display: none; }
+#hud .row2 .zone.tight #areaName { flex-shrink: 1; }
+#hud .row2 .zone .allow { flex-shrink: 0; }
+#hud .row2 .zone .bar.thin { min-width: 0; } /* ui.js adds .tight when it doesn't fit: the bar goes first, then the name ellipsizes */
 
 /* ---- HUD: goal card (2026-12-01 pm) ---- */
 #hud .goal { pointer-events: auto; display: none; align-items: center; gap: 10px; width: 100%; max-width: 420px; margin-top: 8px; padding: 7px 10px 7px 8px; border-radius: 16px; text-align: left;
@@ -140,7 +146,7 @@ button { font: inherit; border: 0; cursor: pointer; touch-action: manipulation; 
 #hud .goal:active { transform: translateY(2px); }
 .goal .gi { font-size: 22px; width: 32px; height: 32px; flex: 0 0 32px; display: flex; align-items: center; justify-content: center; background: #fff3d6; border-radius: 10px; }
 .goal .gm { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 4px; }
-.goal .gtx { font-size: 13.5px; font-weight: 800; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.goal .gtx { font-size: 13.5px; font-weight: 800; overflow: hidden; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-height: 1.25; } /* wraps to 2 lines instead of cutting the objective off */
 .goal .gline { display: flex; align-items: center; gap: 8px; }
 .goal .gline .bar.thin { display: block; flex: 1; max-width: none; height: 7px; }
 .goal .gline .bar > span { display: block; height: 100%; width: 0; background: linear-gradient(90deg, #ffb703, #ffd60a); border-radius: 6px; transition: width .2s; }
@@ -173,7 +179,7 @@ button { font: inherit; border: 0; cursor: pointer; touch-action: manipulation; 
 #shopChip.alert { background: linear-gradient(#ffd60a, #f77f00); animation: glow .8s infinite alternate; }
 #hud .goal.tap::after { content: '›'; font-size: 22px; font-weight: 900; color: #c9a227; padding: 0 2px; }
 #labels { position: fixed; inset: 0; pointer-events: none; overflow: hidden; z-index: 4; }
-.wlabel { position: absolute; left: 0; top: 0; pointer-events: auto; touch-action: manipulation; -webkit-tap-highlight-color: transparent; background: rgba(27,38,59,.86); color: #fff; font-size: 12.5px; font-weight: 800; padding: 6px 10px; border-radius: 12px; text-align: center; white-space: nowrap; border: 2px solid transparent; line-height: 1.3; }
+.wlabel { position: absolute; left: 0; top: 0; pointer-events: auto; touch-action: none; -webkit-tap-highlight-color: transparent; background: rgba(27,38,59,.86); color: #fff; font-size: 12.5px; font-weight: 800; padding: 6px 10px; border-radius: 12px; text-align: center; white-space: nowrap; border: 2px solid transparent; line-height: 1.3; }
 .wlabel b { color: #ffd60a; }
 .wlabel.go { border-color: #80ed99; }
 .wlabel.lock { background: rgba(157,2,8,.8); }
@@ -253,3 +259,16 @@ button { font: inherit; border: 0; cursor: pointer; touch-action: manipulation; 
 .mgrate { font-size: 20px; font-weight: 900; }
 .mgres { margin-top: 8px; font-size: 14px; font-weight: 700; line-height: 1.4; color: #333; }
 .mgres b { color: #1d3557; }
+/* hire card (left-side characters) */
+.hirecard { font-size: 14.5px; line-height: 1.45; }
+.hirecard i { color: #6c757d; }
+.hirecard .hlv { margin-top: 10px; background: #f1f8f3; border: 1px solid #cfe8d6; border-radius: 12px; padding: 8px 10px; font-size: 15px; }
+.mbox button.ghost, .mbox button.go { font-size: 16px; padding: 13px 12px; }
+/* customer wishes (2026-12-02 pm) */
+.wlabel.bubble.wish { padding: 3px 5px 4px; border: 2px solid #ced4da; pointer-events: none; }
+.wlabel.bubble.wish.ok { border-color: #52b788; box-shadow: 0 0 0 2px rgba(82,183,136,.35); }
+.wlabel.bubble .want { display: block; font-size: 18px; line-height: 1.1; margin-bottom: 2px; }
+.wlabel.bubble.wish:not(.ok) .want { filter: grayscale(.5); opacity: .8; }
+.ds.wishes { margin-top: 6px; font-size: 12.5px; }
+.ds.wishes .wok { color: #2d6a4f; font-weight: 800; }
+.ds.wishes .wno { color: #9d0208; font-weight: 700; }

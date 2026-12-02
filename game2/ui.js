@@ -36,7 +36,12 @@ export function createUI(ctx) {
   }
 
   function setTab(t) { tab = t; document.querySelectorAll('.tab').forEach(x => x.classList.toggle('on', x.dataset.tab === tab)); }
+  // Ghost-click guard: a world-label tap opens the sheet / a letter on pointerup, and the browser's follow-up
+  // click can land on whatever just appeared under the finger (backdrop = close, or a Buy button). Ignore it.
+  let shownAt = -1e9;
+  const ghost = () => performance.now() - shownAt < 450;
   function openStore(t, focus) {
+    if (!sheet.classList.contains('open')) shownAt = performance.now();
     if (t) setTab(t);
     sheet.classList.add('open'); render(true);
     if (focus) { const c = listEl.querySelector(`[data-card="${focus}"]`); if (c) { c.scrollIntoView({ block: 'center' }); c.classList.remove('flash'); void c.offsetWidth; c.classList.add('flash'); } }
@@ -44,12 +49,13 @@ export function createUI(ctx) {
   function closeStore() { sheet.classList.remove('open'); }
   $('#storeBtn').addEventListener('click', () => openStore());
   $('#storeClose').addEventListener('click', closeStore);
-  sheet.addEventListener('click', e => { if (e.target === sheet) closeStore(); });
+  sheet.addEventListener('click', e => { if (e.target === sheet && !ghost()) closeStore(); });
   document.querySelectorAll('.tab').forEach(b => b.addEventListener('click', () => { setTab(b.dataset.tab); render(true); listEl.scrollTop = 0; }));
   $('#muteBtn').addEventListener('click', () => ctx.onMute());
   shopChip.addEventListener('click', () => openStore('shop'));
   objEl.addEventListener('click', () => ctx.onObjective());
   listEl.addEventListener('click', e => {
+    if (ghost()) return;
     const b = e.target.closest('button[data-act]');
     if (!b || b.classList.contains('dis')) { if (b) ctx.onDenied(b.dataset.why); return; }
     ctx.onAct(b.dataset.act, b.dataset.id);
@@ -103,7 +109,8 @@ export function createUI(ctx) {
     const head = `<div class="card info-card"><div class="ic">🏪</div><div class="info"><div class="nm">Your Junk & Treasure Shop</div>
       <div class="ds">Crafted goods and valuable finds go on your shelves. Customers buy them at a markup.
       ${ctx.staff('cashier') ? '' : '<b>No cashier: stand by the till to serve customers.</b>'}</div>
-      <div class="fx">Stock ${state.stock.length}/${info.cap} · worth $${fmt(info.worth)} at shop prices · ${info.queue} waiting</div></div></div>`;
+      <div class="fx">Stock ${state.stock.length}/${info.cap} · worth $${fmt(info.worth)} at shop prices · ${info.queue} waiting</div>
+      <div class="ds wishes">💭 Some customers want something specific (bubble over their head). Have it on the shelves and they pay a <b>+30% tip</b>.${info.wants && info.wants.length ? '<br>Wanted now: ' + info.wants.map(w => `<span class="${w.ok ? 'wok' : 'wno'}">${w.e} ${w.n}${w.ok ? ' ✓' : ''}</span>`).join(' · ') : ''}</div></div></div>`;
     const sh = SHOP.map(u => { const L = state.shop[u.id] || 0; return lvCard({ key: u.id, icon: u.icon, name: u.name, L, max: u.max, desc: u.desc,
       cur: u.fmt(u.value(L)), nxt: u.fmt(u.value(L + 1)), price: cost(u, L), act: 'shop', id: u.id, why: ctx.upLock(u) }); }).join('');
     const sf = STAFF.map(u => { const L = state.staff[u.id] || 0; return lvCard({ key: u.id, icon: u.icon, name: u.name, L, max: u.max, desc: u.desc,
@@ -182,7 +189,8 @@ export function createUI(ctx) {
     const si = ctx.shopInfo();
     shopChip.innerHTML = `🏪 ${state.stock.length}/${si.cap}${si.queue ? ` · 👥${si.queue}` : ''}`;
     shopChip.classList.toggle('alert', si.queue > 0 && !ctx.staff('cashier'));
-    allowEl.textContent = `🏛️ +$${ctx.allowance().toFixed(2)}/s`;
+    { const a = ctx.allowance(); allowEl.textContent = `🏛️ +$${a >= 10 ? Math.round(a) : a < 1 ? a.toFixed(2) : a.toFixed(1).replace(/\.0$/, '')}/s`; } // short so it never clips on a phone
+    { const z = areaEl.parentElement; z.classList.remove('tight'); if (z.scrollWidth > z.clientWidth + 1) z.classList.add('tight'); } // keep the allowance readable
     renderBoosts();
     render(force);
   }
@@ -202,7 +210,10 @@ export function createUI(ctx) {
   function shakeCash() { const e = cashEl.parentElement; e.classList.remove('shake'); void e.offsetWidth; e.classList.add('shake'); }
 
   const toastEl = $('#toast'); let toastTimer = 0;
-  function toast(html, ms = 2200) { toastEl.innerHTML = html; toastEl.classList.add('show'); clearTimeout(toastTimer); toastTimer = setTimeout(() => toastEl.classList.remove('show'), ms); }
+  function toast(html, ms = 2200) {
+    // sit just under the HUD (objective card, boosts) instead of on top of it
+    const hb = document.getElementById('hud')?.getBoundingClientRect(); if (hb && hb.bottom > 0) toastEl.style.top = Math.round(Math.min(hb.bottom + 8, window.innerHeight * 0.4)) + 'px';
+    toastEl.innerHTML = html; toastEl.classList.add('show'); clearTimeout(toastTimer); toastTimer = setTimeout(() => toastEl.classList.remove('show'), ms); }
 
   // world-space floating text
   const floatsEl = $('#floats'); const floats = []; const v3 = new THREE.Vector3();
@@ -252,11 +263,14 @@ export function createUI(ctx) {
         L._fired = now;
         L.onTap();
       };
-      el.addEventListener('pointerdown', ev => { ev.preventDefault(); ev.stopPropagation(); });
-      el.addEventListener('pointerup', fire);
-      el.addEventListener('click', fire);
+      // A short tap fires the label; a drag that starts on it is the joystick (main.js owns the pointer).
+      el.addEventListener('pointerdown', ev => {
+        ev.preventDefault(); ev.stopPropagation();
+        if (ctx.labelDown) ctx.labelDown(ev, () => fire(ev)); else fire(ev);
+      });
+      el.addEventListener('click', ev => { if (ctx.recentDrag && ctx.recentDrag()) { ev.preventDefault(); ev.stopPropagation(); return; } fire(ev); });
       labelsEl.appendChild(el);
-      L = { el, html: '', onTap: null, _fired: 0 };
+      L = { el, html: '', cls: null, w: 0, onTap: null, _fired: 0 };
       labels.set(key, L);
     }
     L.onTap = onTap || null;
@@ -265,12 +279,15 @@ export function createUI(ctx) {
     const [x, y, z] = project(pos);
     if (z > 1 || x < -60 || x > window.innerWidth + 60 || y < -40 || y > window.innerHeight + 40) { L.el.style.display = 'none'; return; }
     L.el.style.display = 'block';
-    if (L.html !== html) { L.el.innerHTML = html; L.html = html; }
-    L.el.className = 'wlabel ' + cls;
-    L.el.style.transform = `translate(-50%,-100%) translate(${x}px,${y}px)`;
+    if (L.html !== html) { L.el.innerHTML = html; L.html = html; L.w = 0; }
+    if (L.cls !== cls) { L.el.className = 'wlabel ' + cls; L.cls = cls; L.w = 0; }
+    if (!L.w) L.w = L.el.offsetWidth;
+    // keep the whole label on screen (long labels near the edge used to be cut off)
+    const half = L.w / 2, vw = window.innerWidth, cx = half * 2 + 12 >= vw ? vw / 2 : Math.min(vw - half - 6, Math.max(half + 6, x));
+    L.el.style.transform = `translate(-50%,-100%) translate(${cx}px,${y}px)`;
   }
 
-  const modalEl = $('#modal'); const queue = [];
+  const modalEl = $('#modal'); const queue = []; let modalAt = -1e9;
   function modal({ title, html, buttons = [{ label: 'OK' }] }) {
     if (modalEl.classList.contains('show')) { queue.push({ title, html, buttons }); return; }
     modalEl.querySelector('.mttl').innerHTML = title;
@@ -278,10 +295,10 @@ export function createUI(ctx) {
     const bt = modalEl.querySelector('.mbtns'); bt.innerHTML = '';
     for (const b of buttons) {
       const el = document.createElement('button'); el.textContent = b.label; if (b.cls) el.className = b.cls;
-      el.addEventListener('click', () => { closeModal(); b.onClick && b.onClick(); });
+      el.addEventListener('click', () => { if (performance.now() - modalAt < 350) return; closeModal(); b.onClick && b.onClick(); }); // ghost-click guard
       bt.appendChild(el);
     }
-    modalEl.classList.add('show');
+    modalEl.classList.add('show'); modalAt = performance.now();
   }
   function closeModal() { modalEl.classList.remove('show'); if (queue.length) setTimeout(() => modal(queue.shift()), 150); }
   const isModalOpen = () => modalEl.classList.contains('show');

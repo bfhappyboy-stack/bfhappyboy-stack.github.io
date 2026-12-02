@@ -724,13 +724,17 @@ const raycaster = new THREE.Raycaster(), groundPlane = new THREE.Plane(new THREE
 const tapMarker = new THREE.Mesh(new THREE.RingGeometry(0.3, 0.45, 24), new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0 }));
 tapMarker.rotation.x = -Math.PI / 2; scene.add(tapMarker);
 let tapT = 1;
-canvas.addEventListener('pointerdown', e => {
+// Pointer: a drag that starts anywhere (the canvas OR a world label such as a station, stall or character name)
+// is the floating joystick; a short tap on a label fires that label, a short tap on the canvas walks / talks / serves.
+let lastJoyEnd = -1e9;
+function startPtr(e, onTap) {
   unlockAudio();
   if (ptr) return;
-  ptr = { id: e.pointerId, x0: e.clientX, y0: e.clientY, t0: performance.now(), joy: false };
-  canvas.setPointerCapture?.(e.pointerId);
-});
-canvas.addEventListener('pointermove', e => {
+  ptr = { id: e.pointerId, x0: e.clientX, y0: e.clientY, t0: performance.now(), joy: false, onTap: onTap || null };
+  (e.currentTarget && e.currentTarget.setPointerCapture ? e.currentTarget : canvas).setPointerCapture?.(e.pointerId);
+}
+canvas.addEventListener('pointerdown', e => startPtr(e, null));
+window.addEventListener('pointermove', e => {
   if (!ptr || e.pointerId !== ptr.id) return;
   const dx = e.clientX - ptr.x0, dy = e.clientY - ptr.y0, d = Math.hypot(dx, dy);
   if (!ptr.joy && d > 12) {
@@ -746,12 +750,15 @@ canvas.addEventListener('pointermove', e => {
 });
 function endPtr(e) {
   if (!ptr || e.pointerId !== ptr.id) return;
-  if (!ptr.joy && performance.now() - ptr.t0 < 350) tapAt(e.clientX, e.clientY);
+  const held = performance.now() - ptr.t0;
+  if (ptr.joy) lastJoyEnd = performance.now();
+  else if (ptr.onTap) { if (held < 900 && e.type !== 'pointercancel') ptr.onTap(); }
+  else if (held < 350) tapAt(e.clientX, e.clientY);
   ptr = null; input.joy = false; input.jx = input.jz = 0;
   joyEl.style.display = 'none'; knobEl.style.transform = '';
 }
-canvas.addEventListener('pointerup', endPtr);
-canvas.addEventListener('pointercancel', endPtr);
+window.addEventListener('pointerup', endPtr);
+window.addEventListener('pointercancel', endPtr);
 function screenOf(x, y, z) {
   const [sx, sy, sz] = ui.project(new THREE.Vector3(x, y, z));
   return sz <= 1 ? [sx, sy] : null;
@@ -795,7 +802,7 @@ function tapAt(cx, cy) {
   const f = folkAtTap(cx, cy, wx, wz);
   if (f) {
     input.target = null;
-    talkFolk(f);
+    talkFolk(f, true);
     sfx.tap();
     return lastTap = 'folk:' + f.def.id;
   }
@@ -1167,8 +1174,21 @@ function spawnCustomer() {
   const sh = opts[Math.floor(Math.random() * opts.length)] || shops[0];
   const m = buildPerson({ shirt: SHIRTS[custUid % SHIRTS.length], legs: [0x264653, 0x1d3557, 0x495057][custUid % 3], hair: [0x4a2c1a, 0x111111, 0xe9c46a, 0x9c6644][custUid % 4] });
   m.position.set(sh.spawn.x, heightAt(sh.spawn.x, sh.spawn.z), sh.spawn.z); scene.add(m);
-  customers.push({ id: custUid++, m, x: sh.spawn.x, z: sh.spawn.z, st: 'in', path: sh.k < 0 ? [sh.corner] : [], patience: CUSTOMER.patience + 8 * SH.billboard.value(shopL('billboard')), serve: 0, walkT: 0, shop: sh });
+  customers.push({ id: custUid++, m, x: sh.spawn.x, z: sh.spawn.z, st: 'in', path: sh.k < 0 ? [sh.corner] : [], patience: CUSTOMER.patience + 8 * SH.billboard.value(shopL('billboard')), serve: 0, walkT: 0, shop: sh, want: rollWish() });
 }
+// Customer wishes (2026-12-02 pm): some customers come in for something specific (a find or one kind of crafted good).
+// A thought bubble shows it; if it's on your shelves they take it and add a tip. Otherwise they buy any item as before,
+// so wishes never make a sale worse, they just reward stocking a mix (crafting with several stations, keeping finds).
+const WISH = { chance: 0.45, tip: 1.3 };
+const wishEmoji = src => src === 'find' ? '💎' : (ST[src] && ST[src].outEmoji) || '📦';
+const wishName = src => src === 'find' ? 'a rare find' : (ST[src] && ST[src].out) || 'goods';
+function rollWish() {
+  if (Math.random() > WISH.chance) return null;
+  const opts = [...new Set(['find', ...STATIONS.filter(d => d.goods && ((state.stations[d.id] || 0) > 0 || state.stock.some(it => it.src === d.id))).map(d => d.id)])];
+  if (opts.length < 2 && Math.random() < 0.5) return null; // with no goods stations yet, fewer collectors
+  return opts[Math.floor(Math.random() * opts.length)];
+}
+const hasWish = c => c.want && state.stock.some(it => it.src === c.want);
 function custWalk(c, tx, tz, dt) {
   const dx = tx - c.x, dz = tz - c.z, d = Math.hypot(dx, dz);
   if (d < 0.05) return true;
@@ -1213,11 +1233,13 @@ function updateCustomers(dt) {
   }
 }
 function sell(c) {
-  const i = Math.floor(Math.random() * state.stock.length);
+  const wi = c.want ? state.stock.findIndex(it => it.src === c.want) : -1;
+  const i = wi >= 0 ? wi : Math.floor(Math.random() * state.stock.length);
   const it = state.stock.splice(i, 1)[0];
-  const price = Math.round(it.value * markup());
+  const price = Math.round(it.value * markup() * (wi >= 0 ? WISH.tip : 1));
   const sh = shopOf(c);
-  earn(price, new THREE.Vector3(sh.till.x, sh.y + 2.8, sh.till.z), it.src === 'find' ? 'rare' : 'cash');
+  earn(price, new THREE.Vector3(sh.till.x, sh.y + 2.8, sh.till.z), it.src === 'find' || wi >= 0 ? 'rare' : 'cash');
+  if (wi >= 0) { state.stats.wishes = (state.stats.wishes || 0) + 1; ui.float('🤩 +30% tip', new THREE.Vector3(c.x, 3.0, c.z), 'rare'); }
   sfx.cash(); state.stats.served++;
   c.st = 'out'; c.path = leavePath(c);
   if (state.stock.length && Math.random() < SH.vip.value(shopL('vip'))) {
@@ -1402,11 +1424,23 @@ function hireFolk(f) {
   if (ok) ui.toast(`${f.def.icon} ${lv ? 'Trained' : 'Hired'} ${f.def.name.split(' ')[0]} — ${st.name} Lv ${staffL(id)}`);
   return ok;
 }
-function talkFolk(f) {
+// A tap on a hire character opens a hire card first (a stray tap near the left lot used to spend $600+ at once).
+// Trades never spend cash, so they stay one tap.
+function askHire(f) {
+  const w = f.def, id = w.hire, st = SF[id], lv = staffL(id), price = priceOf('staff', id);
+  if (lv >= st.max || price == null || state.cash < price) return hireFolk(f); // explains why (maxed / locked / cash)
+  ui.modal({
+    title: `${w.icon} ${w.name}`,
+    html: `<div class="hirecard"><i>${w.title}</i><br>${st.desc}<div class="hlv">${st.icon} ${st.name} <b>Lv ${lv} → ${lv + 1}</b><br><small>${st.fmt(st.value(lv))} → <b>${st.fmt(st.value(lv + 1))}</b></small></div></div>`,
+    buttons: [{ label: 'Not now', cls: 'ghost' }, { label: `${lv ? 'Train' : 'Hire'} · $${fmt(price)}`, cls: 'go', onClick: () => { f.cool = 0; if (hireFolk(f)) f.cool = 0.35; } }],
+  });
+  return true;
+}
+function talkFolk(f, ask) {
   if (f.cool > 0) return false;
   const w = f.def;
   let ok = false;
-  if (w.role === 'hire') ok = hireFolk(f);
+  if (w.role === 'hire') { if (ask) return askHire(f); ok = hireFolk(f); }
   else if (w.role === 'buy') ok = tradeBuy(f);
   else if (w.role === 'craft') ok = tradeCraft(f);
   else if (w.role === 'pawn') ok = tradePawn(f);
@@ -1716,7 +1750,13 @@ function updateLabels() {
     const L = state.stations[st.def.id] || 0;
     if (!L && near(st.x, st.z, 9)) {
       const lock = stationLock(st.def.id), price = cost({ base: st.def.cost, growth: st.def.growth }, 0);
-      ui.setLabel('st' + st.def.id, new THREE.Vector3(st.x, 1.4, st.z), `${st.def.icon} ${st.def.name}<br>${lock ? '🔒' : '$' + fmt(price)}`, !lock && state.cash >= price ? 'go small' : 'small', () => ui.openStore('belt', 'st-' + st.def.id));
+      ui.setLabel('st' + st.def.id, new THREE.Vector3(st.x, 1.4, st.z), `${st.def.icon} ${st.def.name}<br>${lock ? '🔒' : '$' + fmt(price)}`, !lock && state.cash >= price ? 'go small' : 'small',
+        // carrying junk: the pad label lets taps through, so tapping the belt walks you there to drop (it used to open Upgrades)
+        // tapped from afar it walks you to the pad (a stray walk-tap used to pop Upgrades open); up close it opens the station card
+        state.pack.length ? null : () => {
+          if (Math.hypot(P.x - st.x, P.z - st.z) > 4.5) { input.target = { x: st.x, z: st.z + 1.6 }; tapMarker.position.set(st.x, heightAt(st.x, st.z + 1.6) + 0.04, st.z + 1.6); tapT = 0; sfx.tap(); lastTap = 'walk-pad'; }
+          else ui.openStore('belt', 'st-' + st.def.id);
+        });
     } else ui.setLabel('st' + st.def.id, null, '');
   }
   const showDrop = state.stats.sold < 3 || (state.pack.length && packWeight() >= capacity());
@@ -1745,13 +1785,18 @@ function updateLabels() {
     } else ui.setLabel('shop-' + sh.id, null, '');
   }
   for (const c of queued()) {
-    if (c.st === 'wait') ui.setLabel('cust' + c.id, new THREE.Vector3(c.x, heightAt(c.x, c.z) + 2.5, c.z), `<span class="pat" style="--p:${Math.max(0, c.patience / (CUSTOMER.patience + 8 * SH.billboard.value(shopL('billboard'))))}"></span>`, 'bubble');
+    if (c.st === 'wait') {
+      // patience bar quantised to 5% steps so the label's HTML (and layout) only changes a few times a second
+      const pp = Math.round(Math.max(0, c.patience / (CUSTOMER.patience + 8 * SH.billboard.value(shopL('billboard')))) * 20) / 20;
+      const w = c.want ? `<span class="want">${wishEmoji(c.want)}</span>` : '';
+      ui.setLabel('cust' + c.id, new THREE.Vector3(c.x, heightAt(c.x, c.z) + 2.5, c.z), `${w}<span class="pat" style="--p:${pp}"></span>`, 'bubble' + (c.want ? hasWish(c) ? ' wish ok' : ' wish' : ''));
+    }
   }
   spotLabels();
   for (const f of folk) {
     if (!state.areas[f.k]) { ui.setLabel('folk-' + f.def.id, null, ''); continue; }
     if (folkNear(f) || Math.hypot(P.x - f.x, P.z - f.z) < 6) {
-      ui.setLabel('folk-' + f.def.id, new THREE.Vector3(f.x, f.y + 2.55, f.z), folkPrompt(f), folkNear(f) ? 'go small' : 'small', () => talkFolk(f));
+      ui.setLabel('folk-' + f.def.id, new THREE.Vector3(f.x, f.y + 2.55, f.z), folkPrompt(f), folkNear(f) ? 'go small' : 'small', () => talkFolk(f, true));
     } else ui.setLabel('folk-' + f.def.id, null, '');
   }
 }
@@ -1874,13 +1919,15 @@ const ui = createUI({
   state, camera, tool, staff: staffL, toolLock, stationLock, segInfo, permitInfo, pct: areaPct,
   pctSig: () => AREAS.map((_, k) => Math.floor(areaPct(k) * 100)).join(','),
   upLock, prestigeInfo, perkL, perkPrice, boostList,
-  shopInfo: () => ({ cap: shopCap(), worth: state.stock.reduce((a, s) => a + s.value * markup(), 0), queue: queued().length }),
+  shopInfo: () => ({ cap: shopCap(), worth: state.stock.reduce((a, s) => a + s.value * markup(), 0), queue: queued().length, wants: queued().filter(c => c.want).map(c => ({ e: wishEmoji(c.want), n: wishName(c.want), ok: hasWish(c) })) }),
   capacity, packWeight, anyAffordable, allowance,
   certInfo,
   onMute: () => { state.muted = audio.muted = !audio.muted; save(); ui.refresh(true); },
   onObjective: () => { const o = currentObjective(); if (o.open) ui.openStore(o.open); else ui.toast(o.icon + ' ' + o.text); },
   onDenied: why => { sfx.error(); if (why === 'cash') { ui.shakeCash(); ui.toast('Not enough cash yet'); } else if (why === 'badges') ui.toast('Not enough 🎖️ Merit Badges yet — sign a new contract to earn more'); else if (why) ui.toast('🔒 ' + why); },
   onAct: (act, id) => buy(act, id),
+  labelDown: (e, fire) => startPtr(e, fire), // drags that start on a world label still move the joystick
+  recentDrag: () => performance.now() - lastJoyEnd < 500,
 });
 
 // ---------------------------------------------------------------- save / load / offline
