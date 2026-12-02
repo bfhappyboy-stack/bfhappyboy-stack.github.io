@@ -6,15 +6,16 @@ import * as THREE from '../vendor/three.module.min.js';
 import {
   ITEMS, OBJECTS, AREAS, HUB, RAMP_HALF, RAMP_LEN, PHASES, TOOLS, vacuumRadius, magnetRadius, BELT, STATIONS, STATION_MAX,
   stationTime, stationMult, stationBuffer, SHOP, STAFF, HAND, HAULER, CUSTOMER, OFFLINE, cost,
-  sideLots, WAYSIDE, droneRadius, PRESTIGE, PERKS, applyTier, ROMAN,
+  sideLots, WAYSIDE, droneRadius, PRESTIGE, PERKS, applyTier, ROMAN, MINI, boostMult, boostSecs,
 } from './config.js';
 import {
   mat, GEO, buildItem, buildItemFast, buildPlayer, buildPerson, buildMoundObj, buildLitter, buildCarWreck, buildBale, buildBarrel,
   buildTrashWall, buildPileup, buildHopper, buildDepot, buildShop, buildMachine, buildStationPad, buildGovGate,
   buildExcavator, buildShovel, buildVacPack, buildHazmat, buildJunkMountain, buildPalm,
   buildContainer, buildBeamStack, buildFallenCrane, buildMagnetCrane, buildKiosk, buildWayside,
-  buildSlab, buildJunkHeap, buildBusHulk, buildBarrier, buildLandslide, buildBarricade,
+  buildSlab, buildJunkHeap, buildBusHulk, buildBarrier, buildLandslide, buildBarricade, buildSpot,
 } from './meshes.js';
+import { playMini, isMiniOpen } from './minigames.js';
 import { audio, unlockAudio, sfx } from './audio.js';
 import { loadState, saveState, resetState, freezeSaves, migrate, sanitize, defaultState, readLegacy } from './save.js';
 import { createUI, fmt } from './ui.js';
@@ -24,6 +25,7 @@ const params = new URLSearchParams(location.search);
 const AUTOPLAY = params.has('autoplay');
 const SPEED = Math.max(1, Math.min(200, +params.get('speed') || 1));
 const NORENDER = params.has('norender');
+const NOSPOTS = params.has('nospots'); // autoplay bot ignores mini-game spots (baseline pacing runs)
 
 // ---------------------------------------------------------------- state
 const state = loadState();
@@ -32,6 +34,8 @@ const TIER = state.tier;
 const perkL = id => (state.perks && state.perks[id]) || 0;
 const PK = Object.fromEntries(PERKS.map(q => [q.id, q]));
 const perkV = id => PK[id].value(perkL(id));
+// timed boosts from mini-game spots: speed (walk + pickup), strength (all breaking), lucky (sell value); 1 when inactive
+const bm = id => { const b = state.boosts && state.boosts[id]; return b && b.left > 0 ? b.m : 1; };
 audio.muted = !!state.muted || AUTOPLAY;
 const T = Object.fromEntries(TOOLS.map(t => [t.id, t]));
 const ST = Object.fromEntries(STATIONS.map(s => [s.id, s]));
@@ -324,6 +328,52 @@ for (let k = 0; k < AREAS.length; k++) {
 }
 for (const l of state.loose) spawnLoose(l.t, l.x, l.z, l.k);
 const areaPct = k => clamp((state.cleared[k].length + state.yp[k]) / AREA_GEN[k].units, 0, 1);
+
+// ---------------------------------------------------------------- mini-game spots (v6)
+// Broken machines hidden among the junk. Placed with their own seeded rng AFTER the yard is generated, so the junk layout,
+// unit counts and every existing area are untouched. They are not objects of the yard: not counted in %, never cleared.
+const spots = [];
+function genSpots(k) {
+  const A = AREAS[k], L = sideLots(k), list = AREA_GEN[k].list, n = MINI.counts[k] || 0, r = rng(7000 + k * 131 + TIER * 977);
+  const nBuried = n ? Math.max(1, Math.round(n * MINI.buriedFrac)) : 0, R = MINI.coverR, R2 = R * R;
+  const cell = new Map(), CS = 5;
+  for (const o of list) { const key = Math.floor(o.x / CS) * 4096 + Math.floor(o.z / CS); let c = cell.get(key); if (!c) cell.set(key, c = []); c.push(o); }
+  const near = (x, z, f) => { const gx = Math.floor(x / CS), gz = Math.floor(z / CS); for (let i = gx - 1; i <= gx + 1; i++) for (let j = gz - 1; j <= gz + 1; j++) { const c = cell.get(i * 4096 + j); if (c) for (const o of c) f(o); } };
+  const lots = [[L.shopX, L.shopZ], [L.serveX, L.serveZ], [L.campX, L.campZ]];
+  const out = [];
+  const valid = (x, z) => {
+    if (x < A.x0 + 3 || x > A.x1 - 3 || z < A.z0 + 6 || z > A.z1 - 6 || Math.abs(x) < 3.6 || (k === 0 && z > -12)) return false;
+    for (const [lx, lz] of lots) if (Math.hypot(x - lx, z - lz) < 7.5) return false;
+    for (const q of out) if (Math.hypot(x - q.x, z - q.z) < 9) return false;
+    let ok = true; near(x, z, o => { const sd = OBJECTS[o.kind] && OBJECTS[o.kind].solid; if (sd && Math.hypot(o.x - x, o.z - z) < sd + 1.1) ok = false; });
+    return ok;
+  };
+  const coverAt = (x, z) => { let c = 0; near(x, z, o => { if ((o.x - x) ** 2 + (o.z - z) ** 2 < R2) c++; }); return c; };
+  for (let i = 0; i < n; i++) {
+    const buried = i >= n - nBuried;
+    let best = null, tries = 0;
+    for (let t = 0; t < 700 && tries < 160; t++) {
+      const x = A.x0 + 3 + r() * (A.x1 - A.x0 - 6), z = A.z0 + 6 + r() * (A.z1 - A.z0 - 12);
+      if (!valid(x, z)) continue;
+      tries++;
+      const cv = coverAt(x, z);
+      if (!best || (buried ? cv > best.cv : cv < best.cv)) best = { x, z, cv };
+      if (!buried && cv <= 1) break;
+    }
+    if (!best) continue;
+    const pool = i === 0 ? SPOT_STRENGTH : i === 1 ? SPOT_SPEED : SPOT_KINDS;
+    const kind = pool[Math.floor(r() * pool.length)];
+    const isBuried = buried && best.cv >= 3;
+    out.push({ i, k, kind, x: best.x, z: best.z, buried: isBuried, cover0: best.cv, allow: isBuried ? Math.floor(best.cv / 3) : 99, key: k + ':' + i, rot: (r() - 0.5) * 1.0, locked: isBuried, y: heightAt(best.x, best.z) });
+  }
+  return out;
+}
+const SPOT_KINDS = Object.keys(MINI.kinds);
+const SPOT_STRENGTH = SPOT_KINDS.filter(q => MINI.kinds[q].boost === 'strength'), SPOT_SPEED = SPOT_KINDS.filter(q => MINI.kinds[q].boost === 'speed');
+for (let k = 0; k < AREAS.length; k++) for (const sp of genSpots(k)) {
+  sp.mesh = buildSpot(sp.kind); sp.mesh.position.set(sp.x, sp.y, sp.z); sp.mesh.rotation.y = sp.rot; scene.add(sp.mesh);
+  spots.push(sp);
+}
 
 // blockers at the foot of each ramp
 const blockers = [null];
@@ -756,6 +806,11 @@ function tapAt(cx, cy) {
     sfx.tap();
     return lastTap = 'till:' + sh.id;
   }
+  const spt = spotAtTap(cx, cy, wx, wz);
+  if (spt) {
+    if (spotReady(spt)) { sfx.tap(); tapSpot(spt); return lastTap = 'spot:' + spt.key; }
+    if (performance.now() - spotToastT > 2500) { spotToastT = performance.now(); ui.toast(spotWhy(spt)); } // not playable now: say why, and the tap still walks
+  }
   if (onGround) {
     input.target = { x: hit.x, z: hit.z };
     tapMarker.position.set(hit.x, heightAt(hit.x, hit.z) + 0.04, hit.z); tapT = 0;
@@ -789,7 +844,9 @@ function distTo(o) {
   if (o.kind === 'blocker') return Math.abs(P.x) < RAMP_HALF + 0.8 && P.z > o.z ? Math.max(0, P.z - (o.z + 1.0)) : 99;
   return Math.hypot(o.x - P.x, o.z - P.z) - o.r;
 }
-function workRate(o) { // fraction of the job per second
+// Speed boost: pickup. Strength boost: everything breakable (walls by tool or by hand, heavy objects, piles, slabs, buses...).
+const workRate = o => workRate0(o) * (o.kind === 'item' ? bm('speed') : bm('strength'));
+function workRate0(o) { // fraction of the job per second
   if (o.kind === 'item') return 1 / ((0.35 + 0.22 * ITEMS[o.type].w) * tval('gloves') * PRESTIGE.workMult(TIER));
   const d = defOf(o), L = tool(d.tool);
   if (o.kind === 'blocker') {
@@ -1059,7 +1116,7 @@ function arrive(b) {
     }
     if (!shelfHinted) { shelfHinted = true; ui.toast('🏪 Shop shelves are full! Extra goods are sold at scrap price. Buy more 🗄️ Shelves.'); }
   }
-  const v = Math.round((b.src === 'raw' ? b.value * SF.sorter.value(staffL('sorter')) : b.value) * perkV('haggler'));
+  const v = Math.round((b.src === 'raw' ? b.value * SF.sorter.value(staffL('sorter')) : b.value) * perkV('haggler') * bm('lucky'));
   state.cash += v; state.totalEarned += v; depotAcc += v; ui.bumpCash();
 }
 let shelfHinted = false;
@@ -1089,7 +1146,7 @@ function updateStations(dt) {
 const customers = [];
 let custTimer = 4, custUid = 0;
 const SHIRTS = [0xe63946, 0x3a86ff, 0x8338ec, 0xffbe0b, 0x2a9d8f, 0xf72585, 0x6a994e, 0xfb8500];
-const markup = () => SH.display.value(shopL('display')) * perkV('haggler');
+const markup = () => SH.display.value(shopL('display')) * perkV('haggler') * bm('lucky');
 function openShops() { return shops.filter(sh => sh.k < 0 || state.areas[sh.k]); }
 function shopOf(c) { return c.shop || shops[0]; }
 function queued(sh) {
@@ -1690,6 +1747,7 @@ function updateLabels() {
   for (const c of queued()) {
     if (c.st === 'wait') ui.setLabel('cust' + c.id, new THREE.Vector3(c.x, heightAt(c.x, c.z) + 2.5, c.z), `<span class="pat" style="--p:${Math.max(0, c.patience / (CUSTOMER.patience + 8 * SH.billboard.value(shopL('billboard'))))}"></span>`, 'bubble');
   }
+  spotLabels();
   for (const f of folk) {
     if (!state.areas[f.k]) { ui.setLabel('folk-' + f.def.id, null, ''); continue; }
     if (folkNear(f) || Math.hypot(P.x - f.x, P.z - f.z) < 6) {
@@ -1698,11 +1756,124 @@ function updateLabels() {
   }
 }
 
+// ---------------------------------------------------------------- mini-game spots: status, boosts, playing
+const spotRec = sp => state.spots[sp.key] || (state.spots[sp.key] = { u: 0, cd: 0, seen: 0 });
+const spotCd = sp => Math.max(0, ((state.spots[sp.key] && state.spots[sp.key].cd) || 0) - state.t);
+const spotUses = sp => MINI.uses - ((state.spots[sp.key] && state.spots[sp.key].u) || 0);
+const spotReady = sp => !!state.areas[sp.k] && !sp.locked && spotUses(sp) > 0 && spotCd(sp) <= 0;
+const mmss = n => { n = Math.max(0, Math.ceil(n)); return Math.floor(n / 60) + ':' + String(n % 60).padStart(2, '0'); };
+function coverNow(sp) {
+  let c = 0; const R2 = MINI.coverR * MINI.coverR;
+  for (const o of objs) { if (Math.abs(o.x - sp.x) > MINI.coverR || Math.abs(o.z - sp.z) > MINI.coverR) continue; if ((o.x - sp.x) ** 2 + (o.z - sp.z) ** 2 < R2) c++; }
+  return c;
+}
+function spotWhy(sp) { // why a spot can't be played right now (null = playable)
+  if (sp.locked) return `🔒 The ${MINI.kinds[sp.kind].name} is buried: clear the junk on top first`;
+  if (spotUses(sp) <= 0) return `🛠️ The ${MINI.kinds[sp.kind].name} is worn out`;
+  if (spotCd(sp) > 0) return `⏳ The ${MINI.kinds[sp.kind].name} needs ${mmss(spotCd(sp))} to cool down`;
+  return null;
+}
+function grantBoost(id, score) {
+  if (!(score >= MINI.minScore)) return null;
+  const m = Math.round(boostMult(id, score) * 100) / 100, secs = boostSecs(id, score), cap = MINI.boosts[id].cap, cur = state.boosts[id];
+  const extended = !!(cur && cur.left > 0);
+  if (extended) { cur.left = Math.min(cap, cur.left + secs); cur.m = Math.max(cur.m, m); }
+  else state.boosts[id] = { m, left: Math.min(cap, secs) };
+  return { id, m: state.boosts[id].m, secs, left: state.boosts[id].left, extended };
+}
+const boostList = () => Object.keys(MINI.boosts).filter(id => state.boosts[id] && state.boosts[id].left > 0).map(id => ({ id, ...MINI.boosts[id], m: state.boosts[id].m, left: state.boosts[id].left }));
+function tickBoosts(dt) { for (const id of Object.keys(state.boosts)) { const b = state.boosts[id]; b.left -= dt; if (!(b.left > 0)) delete state.boosts[id]; } }
+function useSpot(sp) { const r = spotRec(sp); r.u++; r.cd = state.t + MINI.cooldown; state.stats.mini = (state.stats.mini || 0) + 1; }
+function boostSummary(sp, g) {
+  const K = MINI.kinds[sp.kind], B = MINI.boosts[K.boost];
+  const left = spotUses(sp), when = left > 0 ? `ready again in ${mmss(MINI.cooldown)}` : 'now worn out';
+  const tail = `<br><small>${left > 0 ? left + ' play' + (left > 1 ? 's' : '') + ' left here, ' : ''}${when}</small>`;
+  if (!g) return `The machine just sputters. No boost this time.${tail}`;
+  return `${B.icon} <b>${B.name} ×${g.m.toFixed(2)}</b> for <b>${g.secs}s</b>${g.extended ? ` (now <b>${mmss(g.left)}</b> left)` : ''}<br><small>${B.desc}</small>${tail}`;
+}
+function openSpot(sp) {
+  const why = spotWhy(sp);
+  if (why) { ui.toast(why); sfx.error(); return false; }
+  const K = MINI.kinds[sp.kind], B = MINI.boosts[K.boost];
+  input.target = null; input.joy = false; input.jx = input.jz = 0; ptr = null; joyEl.style.display = 'none'; pendingSpot = null;
+  playMini({
+    game: K.game, title: K.name, icon: K.icon, boostLine: `${B.icon} ${B.name} boost: ${B.desc}`,
+    onStart: () => { useSpot(sp); save(); },
+    onFinish: score => { const g = grantBoost(K.boost, score); if (g) sfx.levelup(); else sfx.error(); save(); return boostSummary(sp, g); },
+    onClose: () => { ui.refresh(true); },
+  });
+  return true;
+}
+let pendingSpot = null, spotToastT = 0;
+function tapSpot(sp) {
+  const d = Math.hypot(P.x - sp.x, P.z - sp.z);
+  if (d <= MINI.near) { input.target = null; return openSpot(sp); }
+  if (spotWhy(sp)) { ui.toast(spotWhy(sp)); return false; }
+  const a = Math.atan2(P.x - sp.x, P.z - sp.z), tx = sp.x + Math.sin(a) * 1.9, tz = sp.z + Math.cos(a) * 1.9;
+  input.target = { x: tx, z: tz }; pendingSpot = sp;
+  tapMarker.position.set(tx, heightAt(tx, tz) + 0.04, tz); tapT = 0;
+  return true;
+}
+function spotAtTap(cx, cy, wx, wz) {
+  let best = null, bd = 1e9;
+  for (const sp of spots) {
+    if (!state.areas[sp.k] || Math.abs(sp.x - P.x) > 40 || Math.abs(sp.z - P.z) > 40) continue;
+    const rad = spotReady(sp) ? 54 : 36;
+    const sc = screenOf(sp.x, sp.y + 0.9, sp.z);
+    if (sc) { const d = Math.hypot(cx - sc[0], cy - sc[1]); if (d < rad && d < bd) { bd = d; best = sp; } }
+    if (wx != null) { const dw = Math.hypot(wx - sp.x, wz - sp.z); if (dw < 1.4 && dw * 30 < bd) { bd = dw * 30; best = sp; } }
+  }
+  return best;
+}
+let spotT = 0;
+function updateSpots(dt) {
+  if (pendingSpot) {
+    if (input.joy || !state.areas[pendingSpot.k]) pendingSpot = null;
+    else if (Math.hypot(P.x - pendingSpot.x, P.z - pendingSpot.z) <= MINI.near - 0.2) { const sp = pendingSpot; pendingSpot = null; input.target = null; openSpot(sp); return; }
+    else if (!input.target) pendingSpot = null;
+  }
+  spotT -= dt; if (spotT > 0) return; spotT = 0.25;
+  const t = performance.now() / 1000;
+  for (const sp of spots) {
+    const dx = sp.x - P.x, dz = sp.z - P.z, d = Math.hypot(dx, dz), open = !!state.areas[sp.k];
+    sp.mesh.visible = open && dz > -40 && dz < 24 && Math.abs(dx) < 34;
+    if (!open || !sp.mesh.visible) continue;
+    if (sp.buried && d < 16) sp.locked = coverNow(sp) > sp.allow;
+    else if (!sp.buried) sp.locked = false;
+    const U = sp.mesh.userData, ready = spotReady(sp), close = d < MINI.seeR;
+    U.body.position.y = sp.locked ? -0.32 : 0; U.body.scale.y = sp.locked ? 0.72 : 1;
+    U.ring.visible = close && ready; U.beacon.visible = close && ready;
+    if (close && !state.spots[sp.key]?.seen && d < MINI.seeR) {
+      spotRec(sp).seen = 1; const K = MINI.kinds[sp.kind];
+      ui.toast(`🎮 You found a <b>${K.icon} ${K.name}</b>! ${MINI.boosts[K.boost].icon} ${MINI.boosts[K.boost].name} boost${sp.locked ? ' (buried: clear the junk on top)' : ' — tap to play'}`, 3400);
+      sfx.star();
+    }
+  }
+}
+function animateSpots() {
+  const t = performance.now() / 1000;
+  for (const sp of spots) {
+    const U = sp.mesh.userData;
+    if (U.ring.visible) { U.ring.scale.setScalar(1 + Math.sin(t * 4) * 0.08); U.beacon.position.y = 2.5 + Math.sin(t * 3) * 0.2; U.beacon.rotation.y = t * 2; }
+  }
+}
+function spotLabels() {
+  for (const sp of spots) {
+    const key = 'spot' + sp.key, d = Math.hypot(P.x - sp.x, P.z - sp.z);
+    if (!state.areas[sp.k] || d > 8 || !sp.mesh.visible) { ui.setLabel(key, null, ''); continue; }
+    const K = MINI.kinds[sp.kind], B = MINI.boosts[K.boost], pos = new THREE.Vector3(sp.x, sp.y + 2.4, sp.z);
+    if (sp.locked) ui.setLabel(key, pos, `${K.icon} ${K.name}<br>🔒 buried: clear the junk on top`, 'lock small');
+    else if (spotUses(sp) <= 0) ui.setLabel(key, pos, `${K.icon} ${K.name}<br>🛠️ worn out`, 'small');
+    else if (spotCd(sp) > 0) ui.setLabel(key, pos, `${K.icon} ${K.name}<br>⏳ ${mmss(spotCd(sp))}`, 'small');
+    else ui.setLabel(key, pos, `${K.icon} ${K.name}<br>${B.icon} ${B.name} · tap to play`, 'go small', () => tapSpot(sp));
+  }
+}
+
 // ---------------------------------------------------------------- UI
 const ui = createUI({
   state, camera, tool, staff: staffL, toolLock, stationLock, segInfo, permitInfo, pct: areaPct,
   pctSig: () => AREAS.map((_, k) => Math.floor(areaPct(k) * 100)).join(','),
-  upLock, prestigeInfo, perkL, perkPrice,
+  upLock, prestigeInfo, perkL, perkPrice, boostList,
   shopInfo: () => ({ cap: shopCap(), worth: state.stock.reduce((a, s) => a + s.value * markup(), 0), queue: queued().length }),
   capacity, packWeight, anyAffordable, allowance,
   certInfo,
@@ -1759,7 +1930,7 @@ function updatePlayer(dt) {
   P.moving = mag > 0.05;
   if (P.moving) {
     if (mag > 1) { mx /= mag; mz /= mag; }
-    const sp = tval('boots') * (mag > 1 ? 1 : mag) * wade(dt);
+    const sp = tval('boots') * (mag > 1 ? 1 : mag) * wade(dt) * bm('speed');
     const ox = P.x, oz = P.z;
     moveBody(P, mx / Math.max(mag, 1e-6) * Math.min(1, mag), mz / Math.max(mag, 1e-6) * Math.min(1, mag), sp * dt);
     if (input.target && Math.hypot(P.x - ox, P.z - oz) < sp * dt * 0.1) input.target = null; // walked into a wall
@@ -1896,6 +2067,26 @@ function botThink(dt) {
     tx = sh.serve.x; tz = sh.serve.z;
   }
   else bot.serving = false;
+  // boost policy for the pacing sim: when a boost is about to run out, go and play a ready spot in this area (score 0.7, a decent human run)
+  if (tx == null && !full && !NOSPOTS) {
+    if (bot.spot && (!spotReady(bot.spot) || state.t > bot.spotUntil)) { if (state.t > bot.spotUntil) { bot.black.set(bot.spot, state.t + 180); botLog.push([Math.round(state.t), 'spotfail ' + bot.spot.key]); } bot.spot = null; }
+    if (!bot.spot) {
+      const k = areaAt(P.z); let best = null, bd = 16;
+      for (const sp of spots) {
+        if (sp.k !== k || !spotReady(sp) || bot.black.get(sp) > state.t) continue;
+        const b = state.boosts[MINI.kinds[sp.kind].boost]; if (b && b.left > 10) continue;
+        const d = Math.hypot(P.x - sp.x, P.z - sp.z); if (d < bd) { bd = d; best = sp; }
+      }
+      if (best) { bot.spot = best; bot.spotUntil = state.t + 40; }
+    }
+    if (bot.spot) {
+      const sp = bot.spot;
+      if (Math.hypot(P.x - sp.x, P.z - sp.z) < MINI.near - 0.5) {
+        const K = MINI.kinds[sp.kind]; useSpot(sp); const g = grantBoost(K.boost, 0.7); spotRec(sp).seen = 1;
+        botLog.push([Math.round(state.t), `spot ${sp.key} ${K.boost} x${g ? g.m : 0}`]); bot.spot = null;
+      } else { tx = sp.x; tz = sp.z + 1.5; }
+    }
+  }
   if (tx == null) {
     if (full) { const dp = dropPointNear(P.z); tx = dp.x; tz = P.z < beltEnd() - 2 ? hopper.position.z : dp.z; }
     else {
@@ -1939,6 +2130,8 @@ function step(dt) {
   if (AUTOPLAY) { botThink(dt); }
   updatePlayer(dt);
   updateWork(dt);
+  tickBoosts(dt);
+  updateSpots(dt);
   updateVacuum(dt);
   updateDrone(dt);
   updateHopper(dt);
@@ -1959,6 +2152,7 @@ function render(dt) {
   cullObjs(dt);
   updateGuides(dt);
   updateCleats(dt);
+  animateSpots();
   updateParticles(dt);
   // camera follows, keeps a steady height above the terrace you are on
   camY += (P.y - camY) * Math.min(1, dt * 4);
@@ -1998,8 +2192,8 @@ function render(dt) {
 function frame(now) {
   requestAnimationFrame(frame);
   const dt = Math.min(0.05, (now - lastFrame) / 1000); lastFrame = now;
-  if (!AUTOPLAY) step(dt);
-  if (!NORENDER) render(dt);
+  if (!AUTOPLAY && !isMiniOpen()) step(dt); // the yard is paused while a mini-game is open
+  if (!NORENDER && !isMiniOpen()) render(dt); // nothing moves behind a mini-game: skip the 3D draw for a smooth game
   else { uiT -= dt; if (uiT <= 0) { uiT = 0.5; ui.refresh(); } }
 }
 if (AUTOPLAY) {
@@ -2016,6 +2210,7 @@ window.__game = {
   buy, priceOf, areaPct, segInfo, permitInfo, step, save, freezeSaves, ui, workRate, openArea, walkable, needTool, tool, capacity, packWeight,
   onBuiltBelt, nearestBeltZ, dropPointNear, talkFolk, sideLots, WAYSIDE, tapAt, reachInfo, segsNeededTo, folkAtTap, input,
   lastTap: () => lastTap,
+  spots, MINI, bm, grantBoost, boostList, openSpot, tapSpot, spotReady, spotCd, spotUses, spotWhy, spotAtTap, coverNow, updateSpots, isMiniOpen, screenOf,
   player, prestigeInfo, doPrestige, confirmPrestige, buyPerk, perkL, perkV, yardPct, TIER, PRESTIGE, PERKS, markup, rateOf,
   reach, multiGrab, wade, crewStats, shopCap, finishWork, nearbyTargets, syncStaff, arrive, SEG_MAX, beltEnd, segTotal, AREAS, OBJECTS, ITEMS, TOOLS, STAFF, SHOP, cullObjs,
   solidAt: (x, z) => { const [px, pz] = pushOut(x, z, 0, 0); return Math.hypot(px - x, pz - z) > 0.08; },

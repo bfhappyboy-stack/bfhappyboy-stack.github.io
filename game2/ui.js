@@ -25,6 +25,16 @@ export function createUI(ctx) {
   tierEl.textContent = '🎖️ T' + ROMAN((state.tier || 0) + 1);
   areaEl.parentNode.insertBefore(tierEl, areaEl);
 
+  // HUD: active timed boosts (speed / strength / lucky) with a countdown each
+  const boostsEl = $('#boosts'); let lastBoostSig = '';
+  const mmss = n => { n = Math.max(0, Math.ceil(n)); return Math.floor(n / 60) + ':' + String(n % 60).padStart(2, '0'); };
+  function renderBoosts() {
+    const list = ctx.boostList ? ctx.boostList() : [];
+    const sig = list.map(b => b.id + Math.ceil(b.left) + b.m.toFixed(2)).join('|');
+    if (sig === lastBoostSig) return; lastBoostSig = sig;
+    boostsEl.innerHTML = list.map(b => `<span class="bst ${b.id}${b.left < 8 ? ' low' : ''}" data-boost="${b.id}" title="${b.name}: ${b.desc}"><i>${b.icon}</i><b>×${b.m.toFixed(2).replace(/0$/, '')}</b><u>${mmss(b.left)}</u></span>`).join('');
+  }
+
   function setTab(t) { tab = t; document.querySelectorAll('.tab').forEach(x => x.classList.toggle('on', x.dataset.tab === tab)); }
   function openStore(t, focus) {
     if (t) setTab(t);
@@ -173,6 +183,7 @@ export function createUI(ctx) {
     shopChip.innerHTML = `🏪 ${state.stock.length}/${si.cap}${si.queue ? ` · 👥${si.queue}` : ''}`;
     shopChip.classList.toggle('alert', si.queue > 0 && !ctx.staff('cashier'));
     allowEl.textContent = `🏛️ +$${ctx.allowance().toFixed(2)}/s`;
+    renderBoosts();
     render(force);
   }
   function setArea(name, pct) {
