@@ -5,14 +5,15 @@
 import * as THREE from '../vendor/three.module.min.js';
 import {
   ITEMS, OBJECTS, AREAS, HUB, RAMP_HALF, RAMP_LEN, PHASES, TOOLS, vacuumRadius, magnetRadius, BELT, STATIONS, STATION_MAX,
-  stationTime, stationMult, stationBuffer, SHOP, STAFF, HAND, CUSTOMER, OFFLINE, cost,
-  sideLots, WAYSIDE,
+  stationTime, stationMult, stationBuffer, SHOP, STAFF, HAND, HAULER, CUSTOMER, OFFLINE, cost,
+  sideLots, WAYSIDE, droneRadius,
 } from './config.js';
 import {
-  mat, GEO, buildItem, buildPlayer, buildPerson, buildMoundObj, buildLitter, buildCarWreck, buildBale, buildBarrel,
+  mat, GEO, buildItem, buildItemFast, buildPlayer, buildPerson, buildMoundObj, buildLitter, buildCarWreck, buildBale, buildBarrel,
   buildTrashWall, buildPileup, buildHopper, buildDepot, buildShop, buildMachine, buildStationPad, buildGovGate,
   buildExcavator, buildShovel, buildVacPack, buildHazmat, buildJunkMountain, buildPalm,
   buildContainer, buildBeamStack, buildFallenCrane, buildMagnetCrane, buildKiosk, buildWayside,
+  buildSlab, buildJunkHeap, buildBusHulk, buildBarrier, buildLandslide, buildBarricade,
 } from './meshes.js';
 import { audio, unlockAudio, sfx } from './audio.js';
 import { loadState, saveState, resetState, freezeSaves, migrate, sanitize, defaultState, readLegacy } from './save.js';
@@ -86,8 +87,8 @@ function areaAt(z) {
   for (let k = 0; k < AREAS.length; k++) if (z >= AREAS[k].z0) return k;
   return AREAS.length - 1;
 }
-const outer = new THREE.Mesh(new THREE.PlaneGeometry(500, 500), mat(0x8cc36b, { roughness: 1 }));
-outer.rotation.x = -Math.PI / 2; outer.position.set(0, -0.03, -60); outer.receiveShadow = true; scene.add(outer);
+const outer = new THREE.Mesh(new THREE.PlaneGeometry(700, 900), mat(0x8cc36b, { roughness: 1 }));
+outer.rotation.x = -Math.PI / 2; outer.position.set(0, -0.03, -200); outer.receiveShadow = true; scene.add(outer);
 const hubG = new THREE.Mesh(new THREE.PlaneGeometry(HUB.x1 - HUB.x0, HUB.z1 - HUB.z0), mat(0xbdb7a9, { roughness: 1 }));
 hubG.rotation.x = -Math.PI / 2; hubG.position.set(0, 0.0, (HUB.z0 + HUB.z1) / 2); hubG.receiveShadow = true; scene.add(hubG);
 // road for customers
@@ -145,11 +146,11 @@ for (let k = 0; k < AREAS.length; k++) {
 {
   const r = rng(99);
   const heapCols = [0x6c757d, 0x5e5658, 0x7d6b5d, 0x495057, 0x8d6e4c];
-  const N = 70;
+  const N = 70 + 50; // more heaps for the Phase 3 terraces
   const heap = new THREE.InstancedMesh(GEO.dode, mat(0xffffff, { roughness: 1 }), N);
   const m = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(), s = new THREE.Vector3(), p = new THREE.Vector3(), c = new THREE.Color();
   for (let i = 0; i < N; i++) {
-    const side = i % 2 ? 1 : -1, z = 10 - r() * 225;
+    const side = i % 2 ? 1 : -1, z = i < 70 ? 10 - r() * 225 : -212 - r() * (-212 - AREAS[AREAS.length - 1].z0);
     const k = areaAt(Math.min(z, -1)), A = AREAS[Math.max(0, k)];
     const x = side * (A.x1 + 5 + r() * 14), rr = 3 + r() * 6;
     p.set(x, A.y + rr * 0.2, z); e.set(0, r() * 3, 0); q.setFromEuler(e); s.set(rr * 2, rr * (0.9 + r() * 0.6), rr * 1.8); m.compose(p, q, s);
@@ -190,20 +191,36 @@ for (let k = 0; k < AREAS.length; k++) {
 }
 
 // ---------------------------------------------------------------- yard objects (seeded, never respawn)
-const RADIUS = { item: 0.35, mound: 1.25, litter: 1.25, wreck: 1.9, bale: 1.15, barrel: 0.55, container: 1.75, beams: 1.2 };
-const SPACING = { item: 1.0, mound: 3.0, litter: 3.0, wreck: 4.6, bale: 3.0, barrel: 1.9, container: 5.0, beams: 3.2 };
+const RADIUS = { item: 0.35, mound: 1.25, litter: 1.25, wreck: 1.9, bale: 1.15, barrel: 0.55, container: 1.75, beams: 1.2, slab: 1.1, heap: 1.5, hulk: 2.0 };
+const SPACING = { item: 1.0, mound: 3.0, litter: 3.0, wreck: 4.6, bale: 3.0, barrel: 1.9, container: 5.0, beams: 3.2, slab: 2.6, heap: 3.4, hulk: 4.8 };
+const GRID = 5; // spatial hash for placement (max spacing pair (5+5)/2 = 5 m fits in neighbouring cells)
 function generate(k) {
   const A = AREAS[k], g = A.gen, r = rng(1000 + k * 77);
-  const list = [], placed = [];
-  function spot(kind) {
+  const list = [], grid = new Map(); let centresOut = [];
+  const D = g.dense, L = sideLots(k);
+  // keep clear of the right-hand shop and left-hand camp (dense areas only; older areas keep their exact layout)
+  const inLot = (x, z) => D && ((x > A.x1 - 9 && Math.abs(z - L.shopZ) < 6.5) || (x < A.x0 + 9 && Math.abs(z - L.campZ) < 6.5));
+  const okXZ = (x, z) => !(Math.abs(x) < 2.3 || (k === 0 && z > -3) || (Math.abs(x) < RAMP_HALF + 2 && (z < A.z0 + 4 || z > A.z1 - 4)) ||
+    x < A.x0 + 1.4 || x > A.x1 - 1.4 || z < A.z0 + 1.4 || z > A.z1 - 1.4 || inLot(x, z));
+  function clash(x, z, sp) {
+    const gx = Math.floor(x / GRID), gz = Math.floor(z / GRID);
+    for (let i = gx - 1; i <= gx + 1; i++) for (let j = gz - 1; j <= gz + 1; j++) {
+      const c = grid.get(i * 4096 + j); if (!c) continue;
+      for (const p of c) if ((p[0] - x) ** 2 + (p[1] - z) ** 2 < ((sp + p[2]) / 2) ** 2) return true;
+    }
+    return false;
+  }
+  function put(x, z, sp) { const key = Math.floor(x / GRID) * 4096 + Math.floor(z / GRID); let c = grid.get(key); if (!c) grid.set(key, c = []); c.push([x, z, sp]); }
+  function spot(kind, spOver) {
     for (let tries = 0; tries < 500; tries++) {
       const x = A.x0 + 1.4 + r() * (A.x1 - A.x0 - 2.8), z = A.z0 + 1.4 + r() * (A.z1 - A.z0 - 2.8);
       if (Math.abs(x) < 2.3) continue;                                    // keep the conveyor corridor clear
       if (k === 0 && z > -3) continue;                                     // and the yard entrance
       if (Math.abs(x) < RAMP_HALF + 2 && (z < A.z0 + 4 || z > A.z1 - 4)) continue; // and the ramp approaches
-      const sp = SPACING[kind];
-      if (placed.some(p => (p[0] - x) ** 2 + (p[1] - z) ** 2 < ((sp + p[2]) / 2) ** 2)) continue;
-      placed.push([x, z, sp]); return [x, z];
+      if (inLot(x, z)) continue;
+      const sp = spOver || SPACING[kind];
+      if (clash(x, z, sp)) continue;
+      put(x, z, sp); return [x, z];
     }
     return null;
   }
@@ -212,19 +229,63 @@ function generate(k) {
   for (let i = 0; i < g.mounds; i++) { const ys = []; for (let j = 0; j < g.moundYield; j++) ys.push(g.moundPool[Math.floor(r() * g.moundPool.length)]); add('mound', null, ys); }
   for (let i = 0; i < g.litter; i++) { const ys = []; for (let j = 0; j < g.litterYield; j++) ys.push('litter'); ys.push(g.litterBonus[Math.floor(r() * g.litterBonus.length)]); add('litter', null, ys); }
   for (let i = 0; i < (g.barrels || 0); i++) add('barrel', null, []);
-  for (const [t, n] of g.loose) for (let i = 0; i < n; i++) add('item', t);
+  if (D) {
+    // Phase 3 density: most loose junk is packed into overlapping, stacked piles; the rest is strewn tightly.
+    const bag = []; for (const [t, n] of g.loose) for (let i = 0; i < Math.round(n * (D.mult || 1)); i++) bag.push(t);
+    for (let i = bag.length - 1; i > 0; i--) { const j = Math.floor(r() * (i + 1)); [bag[i], bag[j]] = [bag[j], bag[i]]; }
+    const centres = [];
+    for (let i = 0; i < D.piles; i++) {
+      for (let tries = 0; tries < 200; tries++) {
+        const x = A.x0 + 4 + r() * (A.x1 - A.x0 - 8), z = A.z0 + 5 + r() * (A.z1 - A.z0 - 10);
+        if (!okXZ(x, z) || Math.abs(x) < D.pileR + 2.4) continue;
+        if (centres.some(c => Math.hypot(c[0] - x, c[1] - z) < D.pileR * 1.6)) continue;
+        centres.push([x, z]); break;
+      }
+    }
+    centresOut = centres;
+    const inPiles = Math.floor(bag.length * 0.72);
+    let ci = 0;
+    for (let b = 0; b < bag.length; b++) {
+      const t = bag[b];
+      let s = null, sy = 0;
+      if (b < inPiles && centres.length) {
+        for (let att = 0; att < centres.length && !s; att++) {
+          const c = centres[(ci + att) % centres.length];
+          for (let tries = 0; tries < 40; tries++) {
+            const a = r() * 6.283, rr = Math.sqrt(r()) * D.pileR, x = c[0] + Math.cos(a) * rr, z = c[1] + Math.sin(a) * rr;
+            if (!okXZ(x, z) || clash(x, z, D.spacing)) continue;
+            put(x, z, D.spacing); s = [x, z]; sy = D.stack * Math.sqrt(Math.max(0, 1 - (rr / (1.1 * D.pileR)) ** 2)) * (0.85 + 0.1 * r()); break;
+          }
+        }
+        ci++;
+      }
+      if (!s) s = spot('item', D.spacing * 1.35);
+      if (s) list.push({ id: list.length, k, kind: 'item', type: t, yields: [], x: s[0], z: s[1], rot: r() * 6.28, sy: +sy.toFixed(2) });
+    }
+  } else for (const [t, n] of g.loose) for (let i = 0; i < n; i++) add('item', t);
   for (const [t, kind] of g.finds) { const c = list.filter(o => o.kind === kind); if (c.length) c[Math.floor(r() * c.length)].yields.push(t); }
+  const piles = D ? centresOut : [];
   const units = list.reduce((a, o) => a + 1 + o.yields.length, 0);
   const value = list.reduce((a, o) => a + (o.type ? ITEMS[o.type].value : 0) + o.yields.reduce((b, t) => b + ITEMS[t].value, 0) + (o.kind === 'barrel' ? OBJECTS.barrel.bounty : 0), 0);
-  return { list, units, value };
+  return { list, units, value, piles };
 }
 const AREA_GEN = AREAS.map((_, k) => generate(k));
+// dirt mounds under the Phase 3 junk piles (decor only, not solid) so the piles read as heaps
+for (let k = 0; k < AREAS.length; k++) {
+  const ps = AREA_GEN[k].piles, D = AREAS[k].gen.dense; if (!ps || !ps.length) continue;
+  const im = new THREE.InstancedMesh(GEO.dode, mat(0xffffff, { roughness: 1 }), ps.length);
+  const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(), sc = new THREE.Vector3(), ps3 = new THREE.Vector3(), c = new THREE.Color();
+  ps.forEach(([x, z], i) => { e.set(0, (i * 1.7) % 6.28, 0); q.setFromEuler(e); sc.set(D.pileR * 2.2, D.stack * 2, D.pileR * 2.2); ps3.set(x, AREAS[k].y - 0.04, z); m4.compose(ps3, q, sc); im.setMatrixAt(i, m4); im.setColorAt(i, c.setHex(AREAS[k].ground2).offsetHSL(0, 0, -0.05 + (i % 3) * 0.03)); });
+  im.receiveShadow = true; scene.add(im);
+}
 const objs = [];          // live objects in the yard
 let looseUid = 0;
 function objMesh(o) {
   const A = AREAS[o.k];
   let m;
-  if (o.kind === 'item') {
+  if (o.kind === 'item' && A.gen.dense && !ITEMS[o.type].find) {
+    m = buildItemFast(o.type, (typeof o.id === 'number' ? o.id : looseUid) % 3);
+  } else if (o.kind === 'item') {
     m = buildItem(o.type);
     if (ITEMS[o.type].find) { const g = new THREE.Mesh(new THREE.RingGeometry(0.5, 0.7, 20), new THREE.MeshBasicMaterial({ color: 0xffd60a, transparent: true, opacity: 0.8, side: THREE.DoubleSide })); g.rotation.x = -Math.PI / 2; g.position.y = 0.03; m.add(g); m.userData.glow = g; }
   } else if (o.kind === 'mound') m = buildMoundObj(A.mound, o.yields[0] || 'bag');
@@ -234,9 +295,13 @@ function objMesh(o) {
   else if (o.kind === 'barrel') m = buildBarrel();
   else if (o.kind === 'container') m = buildContainer(o.id);
   else if (o.kind === 'beams') m = buildBeamStack();
-  m.position.set(o.x, heightAt(o.x, o.z), o.z);
+  else if (o.kind === 'slab') m = buildSlab();
+  else if (o.kind === 'heap') m = buildJunkHeap(A.mound);
+  else if (o.kind === 'hulk') m = buildBusHulk();
+  m.position.set(o.x, heightAt(o.x, o.z) + (o.sy || 0), o.z);
   if (o.kind !== 'wreck' && o.kind !== 'bale') m.rotation.y = o.kind === 'container' ? Math.round(o.rot / 1.571) * 1.571 + (o.rot % 0.3) - 0.15 : o.rot;
-  m.traverse(c => { if (c.isMesh) c.castShadow = o.kind !== 'litter'; });
+  const dense = !!(A.gen && A.gen.dense) && o.kind === 'item';
+  m.traverse(c => { if (c.isMesh) c.castShadow = o.kind !== 'litter' && !dense; });
   scene.add(m);
   return m;
 }
@@ -258,7 +323,9 @@ const areaPct = k => clamp((state.cleared[k].length + state.yp[k]) / AREA_GEN[k]
 const blockers = [null];
 for (let k = 1; k < AREAS.length; k++) {
   const type = AREAS[k].blocker, def = OBJECTS[type], R = RAMPS[k];
-  const mesh = type === 'wall' ? buildTrashWall(RAMP_HALF * 2) : type === 'crane' ? buildFallenCrane(RAMP_HALF * 2) : buildPileup(RAMP_HALF * 2);
+  const W = RAMP_HALF * 2;
+  const mesh = type === 'wall' ? buildTrashWall(W) : type === 'crane' ? buildFallenCrane(W) : type === 'barrier' ? buildBarrier(W)
+    : type === 'landslide' ? buildLandslide(W) : type === 'barricade' ? buildBarricade(W) : buildPileup(W);
   mesh.position.set(0, R.y0, R.zBot - 0.9); scene.add(mesh);
   const b = { kind: 'blocker', type, k, x: 0, z: R.zBot - 0.9, work: 0, mesh, r: 1 };
   if (state.blockers[k]) mesh.visible = false;
@@ -276,7 +343,7 @@ const endGate = buildGovGate(RAMP_HALF * 2); endGate.position.set(0, AREAS[LAST]
 
 // ---------------------------------------------------------------- conveyor, depot, stations, shop
 const DEPOT_Z = 19.7;
-const SEG_MAX = [8, 10, 10, 11];
+const SEG_MAX = [8, 10, 10, 11, 15, 15, 17];
 const segTotal = () => state.segs.reduce((a, b) => a + b, 0);
 const beltEnd = () => BELT.startEnd - BELT.segLen * segTotal();
 const beltLen = () => DEPOT_Z - beltEnd();
@@ -361,7 +428,7 @@ function syncRack() {
   });
 }
 syncRack();
-const shopCap = () => SH.shelves.value(shopL('shelves'));
+const shopCap = () => SH.shelves.value(shopL('shelves')) + SH.warehouse.value(shopL('warehouse'));
 
 // Hub HQ shop plus a branch kiosk on the RIGHT of every area (shared stock).
 const shops = [{
@@ -706,6 +773,7 @@ const allowance = () => { let k = 0; for (let i = 0; i < AREAS.length; i++) if (
 
 // ---------------------------------------------------------------- working on the yard
 const REACH = 1.25;
+const reach = () => (tool('reach') ? T.reach.value(tool('reach')) : REACH);
 const defOf = o => (o.kind === 'blocker' ? OBJECTS[o.type] : OBJECTS[o.kind]);
 const needTool = o => (o.kind === 'item' ? null : defOf(o).tool);
 function distTo(o) {
@@ -718,30 +786,30 @@ function workRate(o) { // fraction of the job per second
   if (o.kind === 'blocker') {
     // Right tool (and higher levels) is many times faster; bare hands are slow but always possible.
     if (L) return T[d.tool].value(L) / d.work;
-    return 1 / ((d.handWork || 240) * tval('gloves'));
+    return 1 / ((d.handWork || 240) * Math.max(d.handFloor || 0, tval('gloves')));
   }
   return L ? T[d.tool].value(L) / d.work : 0;
 }
 const workable = o => (o.kind === 'item' ? canCarry(o.type) && !o.claim && !o.pop : o.kind === 'blocker' || tool(needTool(o)) > 0);
 let target = null, lastHinted = null, hintT = 0, fullHinted = false, workAnim = 0;
-const TOOL_ICON = { shovel: '🪏', vacuum: '🌀', digger: '🚜', hazmat: '☣️', magnet: '🧲' };
+const TOOL_ICON = { shovel: '🪏', vacuum: '🌀', digger: '🚜', hazmat: '☣️', magnet: '🧲', jackhammer: '🔨', bulldozer: '🛻', torch: '⚡' };
 function nearbyTargets() {
   let best = null, bestD = 1e9, blocked = null, blockedD = 1e9;
   for (const o of objs) {
-    if (Math.abs(o.x - P.x) > 4.5 || Math.abs(o.z - P.z) > 4.5) continue;
-    const d = distTo(o); if (d > REACH) continue;
+    if (Math.abs(o.x - P.x) > 5.5 || Math.abs(o.z - P.z) > 5.5) continue;
+    const d = distTo(o); if (d > reach()) continue;
     if (workable(o)) { if (d < bestD) { bestD = d; best = o; } } else if (d < blockedD) { blockedD = d; blocked = o; }
   }
   for (let k = 1; k < blockers.length; k++) {
     const b = blockers[k]; if (state.blockers[k]) continue;
-    const d = distTo(b); if (d > REACH) continue;
+    const d = distTo(b); if (d > reach()) continue;
     if (workable(b)) { if (d < bestD) { bestD = d; best = b; } } else if (d < blockedD) { blockedD = d; blocked = b; }
   }
   return { best, blocked };
 }
 function updateWork(dt) {
   hintT -= dt;
-  if (target && (target.dead || distTo(target) > REACH + 0.3 || !workable(target))) {
+  if (target && (target.dead || distTo(target) > reach() + 0.3 || !workable(target))) {
     target.work *= 0.5;
     if (!target.dead && target.mesh && OBJECTS[target.kind] && OBJECTS[target.kind].tool === 'magnet') target.mesh.position.y = heightAt(target.x, target.z);
     target = null;
@@ -773,6 +841,7 @@ function finishWork(o) {
   if (o.kind === 'item') {
     removeObj(o);
     collect(o);
+    multiGrab(o);
     return;
   }
   if (o.kind === 'blocker') {
@@ -799,6 +868,7 @@ function finishWork(o) {
   burst(o.x, y + 0.6, o.z, o.kind === 'container' ? 30 : 18, o.kind === 'barrel' ? [0x80ff72, 0xffd60a, 0x38b000] : o.kind === 'container' ? [o.mesh.userData.color || 0xe76f51, 0x6c757d, 0xffffff] : [0x8d6e4c, 0x6c757d, 0xffffff], 5);
   sfx.blast();
   if (o.kind === 'mound') state.stats.dug = (state.stats.dug || 0) + 1;
+  if (o.kind === 'slab' || o.kind === 'heap' || o.kind === 'hulk') state.stats.broke = (state.stats.broke || 0) + 1;
   if (o.kind === 'container' || o.kind === 'beams') state.stats.lifted = (state.stats.lifted || 0) + 1;
   if (d.bounty) earn(d.bounty, new THREE.Vector3(o.x, y + 1.5, o.z), 'rare');
   o.yields.forEach((t, i) => {
@@ -811,6 +881,84 @@ function finishWork(o) {
     const l = spawnLoose(t, x, z, o.k, { pop: true, from: [o.x, o.z] });
     if (ITEMS[t].find) { ui.toast(`✨ You found a <b>${ITEMS[t].emoji} ${ITEMS[t].name}</b>! Put it in your shop.`, 3200); sfx.star(); }
   });
+}
+// Multi-Grab Rake: one grab also scoops up to (N-1) more nearby items that fit in the pack
+function multiGrab(first) {
+  const n = tool('multigrab') ? T.multigrab.value(tool('multigrab')) - 1 : 0;
+  if (n <= 0) return 0;
+  const R = reach() + 0.6, near = [];
+  for (const o of objs) {
+    if (o.kind !== 'item' || o.claim || o.pop || o.dead || ITEMS[o.type].find) continue;
+    if (Math.abs(o.x - P.x) > R + 0.5 || Math.abs(o.z - P.z) > R + 0.5) continue;
+    const d = Math.hypot(o.x - P.x, o.z - P.z); if (d <= R) near.push([d, o]);
+  }
+  near.sort((a, b) => a[0] - b[0]);
+  let got = 0;
+  for (const [, o] of near) {
+    if (got >= n) break;
+    if (!canCarry(o.type) || state.pack.length === 0) break;
+    o.dead = true; removeObj(o); collect(o); got++;
+  }
+  if (got) { state.stats.multi = (state.stats.multi || 0) + got; ui.float('🤲 +' + got, new THREE.Vector3(P.x, P.y + 2.8, P.z), 'item'); }
+  return got;
+}
+// Auto-Grab Drone: grabs light/medium junk (w <= 3) near you into the pack on its own
+let droneT = 0, droneMesh = null;
+function updateDrone(dt) {
+  const L = tool('drone');
+  if (!L) { if (droneMesh) droneMesh.visible = false; return; }
+  if (!droneMesh) {
+    droneMesh = new THREE.Group();
+    const body = new THREE.Mesh(GEO.cyl, mat(0x3a86ff, { metalness: 0.5, roughness: 0.3 })); body.scale.set(0.7, 0.2, 0.7); droneMesh.add(body);
+    for (const [x, z] of [[0.5, 0.5], [-0.5, 0.5], [0.5, -0.5], [-0.5, -0.5]]) { const r = new THREE.Mesh(GEO.cyl, mat(0x212529)); r.scale.set(0.45, 0.03, 0.45); r.position.set(x, 0.12, z); droneMesh.add(r); }
+    const eye = new THREE.Mesh(GEO.sph, mat(0x80ed99, { emissive: 0x38b000, emissiveIntensity: 0.8 })); eye.scale.setScalar(0.2); eye.position.y = -0.12; droneMesh.add(eye);
+    scene.add(droneMesh);
+  }
+  const t = performance.now() / 1000;
+  droneMesh.visible = true;
+  droneMesh.position.set(P.x + Math.cos(t * 1.3) * 1.2, P.y + 3 + Math.sin(t * 2.1) * 0.2, P.z + Math.sin(t * 1.3) * 1.2);
+  droneMesh.rotation.y = t * 3;
+  droneT += dt * T.drone.value(L);
+  if (droneT < 1) return;
+  droneT = Math.min(droneT, 2);
+  const R = droneRadius(L);
+  let best = null, bd = 1e9;
+  for (const o of objs) {
+    if (o.kind !== 'item' || o.claim || o.pop || o.dead || ITEMS[o.type].find || ITEMS[o.type].w > 3) continue;
+    if (Math.abs(o.x - P.x) > R || Math.abs(o.z - P.z) > R) continue;
+    const d = Math.hypot(o.x - P.x, o.z - P.z); if (d > R || !canCarry(o.type) || Math.abs(heightAt(o.x, o.z) - P.y) > 1) continue;
+    if (d < bd) { bd = d; best = o; }
+  }
+  if (!best) return;
+  droneT -= 1;
+  best.dead = true; removeObj(best); collect(best);
+  state.stats.droned = (state.stats.droned || 0) + 1;
+  burst(best.x, P.y + 0.5, best.z, 6, [0x3a86ff, 0xffffff], 2);
+}
+// Wading: dense Phase 3 junk piles slow you down (Boots help, clearing helps more)
+let wadeT = 0, wadeF = 1;
+function wade(dt) {
+  wadeT -= dt;
+  if (wadeT > 0) return wadeF;
+  wadeT = 0.2; wadeF = 1;
+  const k = areaAt(P.z); if (k < 0 || !AREAS[k].gen.dense) return wadeF;
+  let n = 0;
+  for (const o of objs) {
+    if (o.k !== k || o.kind !== 'item' || o.pop) continue;
+    const dx = o.x - P.x, dz = o.z - P.z; if (dx * dx + dz * dz < 1.44) n++;
+  }
+  wadeF = Math.max(0.45, 1 - 0.09 * n);
+  return wadeF;
+}
+// Distance culling: thousands of junk meshes, only the ones near the camera are drawn
+let cullT = 0;
+function cullObjs(dt) {
+  cullT -= dt; if (cullT > 0) return; cullT = 0.25;
+  for (const o of objs) {
+    if (!o.mesh) continue;
+    const dz = o.z - P.z, dx = o.x - P.x;
+    o.mesh.visible = dz > -40 && dz < 24 && Math.abs(dx) < 34;
+  }
 }
 // an item leaves the yard into the player's pack
 function collect(o, byHand) {
@@ -902,7 +1050,8 @@ function arrive(b) {
     }
     if (!shelfHinted) { shelfHinted = true; ui.toast('🏪 Shop shelves are full! Extra goods are sold at scrap price. Buy more 🗄️ Shelves.'); }
   }
-  state.cash += b.value; state.totalEarned += b.value; depotAcc += b.value; ui.bumpCash();
+  const v = b.src === 'raw' ? Math.round(b.value * SF.sorter.value(staffL('sorter'))) : b.value;
+  state.cash += v; state.totalEarned += v; depotAcc += v; ui.bumpCash();
 }
 let shelfHinted = false;
 function updateStations(dt) {
@@ -952,7 +1101,7 @@ function spawnCustomer() {
   const sh = opts[Math.floor(Math.random() * opts.length)] || shops[0];
   const m = buildPerson({ shirt: SHIRTS[custUid % SHIRTS.length], legs: [0x264653, 0x1d3557, 0x495057][custUid % 3], hair: [0x4a2c1a, 0x111111, 0xe9c46a, 0x9c6644][custUid % 4] });
   m.position.set(sh.spawn.x, heightAt(sh.spawn.x, sh.spawn.z), sh.spawn.z); scene.add(m);
-  customers.push({ id: custUid++, m, x: sh.spawn.x, z: sh.spawn.z, st: 'in', path: sh.k < 0 ? [sh.corner] : [], patience: CUSTOMER.patience, serve: 0, walkT: 0, shop: sh });
+  customers.push({ id: custUid++, m, x: sh.spawn.x, z: sh.spawn.z, st: 'in', path: sh.k < 0 ? [sh.corner] : [], patience: CUSTOMER.patience + 8 * SH.billboard.value(shopL('billboard')), serve: 0, walkT: 0, shop: sh });
 }
 function custWalk(c, tx, tz, dt) {
   const dx = tx - c.x, dz = tz - c.z, d = Math.hypot(dx, dz);
@@ -965,7 +1114,7 @@ function updateCustomers(dt) {
   custTimer -= dt;
   if (custTimer <= 0) {
     custTimer = SH.ads.value(shopL('ads')) * rand(0.75, 1.25);
-    if (state.stock.length > 0 && queued().length < CUSTOMER.maxQueue) spawnCustomer();
+    if (state.stock.length > 0 && queued().length < CUSTOMER.maxQueue + SH.billboard.value(shopL('billboard'))) spawnCustomer();
   }
   const cashierT = staffL('cashier') ? SF.cashier.value(staffL('cashier')) : 0;
   const at = playerAtTill();
@@ -1005,6 +1154,10 @@ function sell(c) {
   earn(price, new THREE.Vector3(sh.till.x, sh.y + 2.8, sh.till.z), it.src === 'find' ? 'rare' : 'cash');
   sfx.cash(); state.stats.served++;
   c.st = 'out'; c.path = leavePath(c);
+  if (state.stock.length && Math.random() < SH.vip.value(shopL('vip'))) {
+    const j = Math.floor(Math.random() * state.stock.length), it2 = state.stock.splice(j, 1)[0], p2 = Math.round(it2.value * markup());
+    earn(p2, new THREE.Vector3(sh.till.x, sh.y + 3.4, sh.till.z), 'rare'); state.stats.served++; state.stats.vip = (state.stats.vip || 0) + 1;
+  }
   const crate = buildItem(it.src === 'find' ? it.t || 'watch' : 'goods'); crate.scale.setScalar(0.7); c.m.userData.carry.add(crate);
   ui.float(it.emoji, new THREE.Vector3(c.x, 2.4, c.z), 'item');
   ui.setLabel('cust' + c.id, null, '');
@@ -1016,9 +1169,14 @@ const hands = [];
 function syncStaff() {
   cashier.visible = staffL('cashier') > 0;
   syncLots();
-  while (hands.length < staffL('hand')) {
+  while (hands.filter(h => !h.heavy).length < staffL('hand')) {
     const m = buildPerson({ shirt: 0xff7b00, legs: 0x264653, hat: 0xffd60a }); scene.add(m);
-    const h = { m, x: 2.5 + hands.length, z: 2, carry: [], st: 'seek', tgt: null, t: 0, stuck: 0, lx: 0, lz: 0, walkT: 0 };
+    const h = { m, x: 2.5 + hands.length, z: 2, carry: [], st: 'seek', tgt: null, t: 0, stuck: 0, lx: 0, lz: 0, walkT: 0, heavy: false };
+    m.position.set(h.x, 0, h.z); hands.push(h);
+  }
+  while (hands.filter(h => h.heavy).length < staffL('hauler')) {
+    const m = buildPerson({ shirt: 0xffb703, legs: 0x1d3557, hat: 0x023047 }); m.scale.setScalar(1.15); scene.add(m);
+    const h = { m, x: -2.5 - hands.length, z: 2, carry: [], st: 'seek', tgt: null, t: 0, stuck: 0, lx: 0, lz: 0, walkT: 0, heavy: true };
     m.position.set(h.x, 0, h.z); hands.push(h);
   }
 }
@@ -1031,18 +1189,24 @@ function waypoint(x, z, tx, tz) {
   const R = RAMPS[b0]; return (Math.abs(x) > RAMP_HALF - 1.2 || z < R.zTop - 1.5) ? [0, R.zTop - 0.8] : [0, R.zBot + 1.6];
 }
 function handWeight(h) { return h.carry.reduce((a, t) => a + ITEMS[t].w, 0); }
+// Yard Hands and Heavy Haulers; the Foreman makes both faster (+20%/lv) and carry more (+1/lv)
+function crewStats(h) {
+  const B = h.heavy ? HAULER : HAND, f = staffL('foreman');
+  return { speed: B.speed * (1 + 0.2 * f), carry: B.carry + f, maxW: B.maxW, pickTime: B.pickTime };
+}
 function updateHands(dt) {
   for (const h of hands) {
     let tx = null, tz = null;
+    const C = crewStats(h);
     if (h.st === 'seek') {
       if (!h.tgt || h.tgt.dead || !objs.includes(h.tgt)) {
         if (h.tgt) h.tgt.claim = null;
         h.tgt = null; let bd = 1e9;
-        const room = HAND.carry - handWeight(h);
+        const room = C.carry - handWeight(h);
         for (const o of objs) {
-          if (o.kind !== 'item' || o.claim || o.pop || ITEMS[o.type].w > Math.min(HAND.maxW, room) || ITEMS[o.type].find) continue;
+          if (o.kind !== 'item' || o.claim || o.pop || ITEMS[o.type].w > Math.min(C.maxW, room) || ITEMS[o.type].find) continue;
           if (!state.areas[o.k]) continue;
-          const d = Math.abs(o.x - h.x) + Math.abs(o.z - h.z) + Math.abs(o.k - band(h.z)) * 30;
+          const d = Math.abs(o.x - h.x) + Math.abs(o.z - h.z) + Math.abs(o.k - band(h.z)) * 30 + (h.heavy && ITEMS[o.type].w < 3 ? 25 : 0); // haulers prefer heavy junk
           if (d < bd) { bd = d; h.tgt = o; }
         }
         if (h.tgt) h.tgt.claim = h; else if (h.carry.length) h.st = 'drop';
@@ -1051,9 +1215,9 @@ function updateHands(dt) {
         tx = h.tgt.x; tz = h.tgt.z;
         if (Math.hypot(tx - h.x, tz - h.z) < 0.9) {
           tx = null; h.t += dt;
-          if (h.t >= HAND.pickTime) {
+          if (h.t >= C.pickTime) {
             h.t = 0; const o = h.tgt; o.dead = true; removeObj(o); collect(o, true); h.carry.push(o.type); h.tgt = null;
-            if (handWeight(h) >= HAND.carry) h.st = 'drop';
+            if (handWeight(h) >= C.carry) h.st = 'drop';
           }
         }
       }
@@ -1071,7 +1235,7 @@ function updateHands(dt) {
     if (tx != null) {
       const [wx, wz] = waypoint(h.x, h.z, tx, tz);
       const dx = wx - h.x, dz = wz - h.z, d = Math.hypot(dx, dz) || 1;
-      moveBody(h, dx / d, dz / d, Math.min(d, HAND.speed * dt));
+      moveBody(h, dx / d, dz / d, Math.min(d, C.speed * dt));
       h.m.rotation.y = Math.atan2(dx, dz); h.walkT += dt * 9;
       const s = Math.sin(h.walkT); ud.armL.rotation.x = s * 0.6; ud.armR.rotation.x = -s * 0.6;
       if (Math.hypot(h.x - h.lx, h.z - h.lz) < 0.02 * dt * 60) { h.stuck += dt; if (h.stuck > 3) { h.stuck = 0; if (h.tgt) { h.tgt.claim = 'skip'; setTimeout(((o) => () => { if (o.claim === 'skip') o.claim = null; })(h.tgt), 20000); h.tgt = null; } h.x += rand(-1, 1); } }
@@ -1165,7 +1329,7 @@ function hireFolk(f) {
   const st = SF[id];
   if (lv >= st.max) { ui.toast(`${f.def.icon} ${st.name} crew is already maxed`); return false; }
   const price = priceOf('staff', id);
-  if (price == null) return false;
+  if (price == null) { ui.toast(`${f.def.icon} ${upLock(st) || 'Not available yet'}`); return false; }
   if (state.cash < price) { ui.shakeCash(); ui.toast(`Need $${fmt(price)} to hire`); sfx.error(); return false; }
   const ok = buy('staff', id);
   if (ok) ui.toast(`${f.def.icon} ${lv ? 'Trained' : 'Hired'} ${f.def.name.split(' ')[0]} — ${st.name} Lv ${staffL(id)}`);
@@ -1188,6 +1352,7 @@ function folkPrompt(f) {
     const id = w.hire, st = SF[id], lv = staffL(id);
     if (lv >= st.max) return `${w.icon} <b>${w.name}</b><br>${st.name} crew maxed`;
     const price = priceOf('staff', id);
+    if (price == null) return `${w.icon} <b>${w.name}</b><br>${upLock(st) || st.name}`;
     return `${w.icon} <b>${w.name}</b><br>${lv ? 'Train' : 'Hire'} ${st.name} — $${fmt(price)}`;
   }
   if (w.role === 'buy') return `${w.icon} <b>${w.name}</b><br>Sells your pack at ×${w.rate} depot — tap to trade`;
@@ -1256,11 +1421,14 @@ function openArea(k) {
   if (!k || state.areas[k]) return;
   state.areas[k] = true;
   if (gates[k]) gates[k].userData.opening = 0;
-  letter(AREAS[k].id === 'slopes' ? 'slopes' : AREAS[k].id === 'ridge' ? 'ridge' : 'summit');
+  letter(AREA_LETTER[AREAS[k].id] || 'summit');
   sfx.levelup(); burst(0, AREAS[k].y + 2, RAMPS[k].zTop, 40, [0xe63946, 0xffffff, 0x1d3557], 6);
   syncLots();
   ui.toast('🏪 A shop opened on the right — traders and hireable help are on the left.');
 }
+const AREA_LETTER = { slopes: 'slopes', ridge: 'ridge', summit: 'summit', quarantine: 'quarantine', condemned: 'condemned', contempt: 'contempt' };
+// Phase 3 shop/staff upgrades unlock once you reach the right area
+function upLock(u) { const k = u && u.needArea; return k && !state.areas[k] ? `Reach ${AREAS[k].name} first` : ''; }
 function phaseDone(n) { return n === 1 ? !!state.phaseDone : n === 2 ? !!state.phase2Done : false; }
 function certInfo(n) {
   const ph = PHASES[n - 1], k = ph.area, A = AREAS[k], done = phaseDone(n);
@@ -1275,8 +1443,8 @@ function priceOf(act, id) {
   if (act === 'seg') { const si = segInfo(); return si.ok ? si.cost : null; }
   if (act === 'speed') return state.beltSpeed >= BELT.speed.max ? null : cost(BELT.speed, state.beltSpeed);
   if (act === 'station') { const L = state.stations[id] || 0; return L >= STATION_MAX || stationLock(id) ? null : cost({ base: ST[id].cost, growth: ST[id].growth }, L); }
-  if (act === 'shop') { const u = SH[id]; return shopL(id) >= u.max ? null : cost(u, shopL(id)); }
-  if (act === 'staff') { const u = SF[id]; return staffL(id) >= u.max ? null : cost(u, staffL(id)); }
+  if (act === 'shop') { const u = SH[id]; return shopL(id) >= u.max || upLock(u) ? null : cost(u, shopL(id)); }
+  if (act === 'staff') { const u = SF[id]; return staffL(id) >= u.max || upLock(u) ? null : cost(u, staffL(id)); }
   if (act === 'permit') return null;
   if (act === 'certify') { const C = certInfo(+id || 1); return C.ok ? C.bond : null; }
   return null;
@@ -1295,7 +1463,7 @@ function buy(act, id, quiet) {
   else if (act === 'staff') { state.staff[id] = staffL(id) + 1; syncStaff(); }
   else if (act === 'permit') {
     const k = +id; state.areas[k] = true; gates[k].userData.opening = 0;
-    letter(AREAS[k].id === 'slopes' ? 'slopes' : AREAS[k].id === 'ridge' ? 'ridge' : 'summit');
+    letter(AREA_LETTER[AREAS[k].id] || 'summit');
     sfx.levelup(); burst(0, AREAS[k].y + 2, RAMPS[k].zTop, 40, [0xe63946, 0xffffff, 0x1d3557], 6);
   }
   else if (act === 'certify') {
@@ -1355,6 +1523,7 @@ function updateStory(dt) {
   if (state.areas[1] && (areaPct(1) >= 0.4 || P.z < -83)) letter('digger');
   if (state.areas[2] && areaPct(2) >= PHASES[0].clear) letter('bond');
   if (state.areas[3] && areaPct(3) >= PHASES[1].clear) letter('bond2');
+  if (state.areas[3] && (areaPct(3) >= 0.5 || P.z < RAMPS[4].zBot + 14)) letter('barrier');
   if (state.t > 0.6 && !state.legacySeen && !AUTOPLAY) veteran();
   const o = currentObjective(); ui.setObjective(o, o.prog ? o.prog(objCtx) : null);
   const k = Math.max(0, areaAt(P.z)); ui.setArea(P.z >= 0 ? 'Yard Entrance' : AREAS[k].name, P.z >= 0 ? null : areaPct(k));
@@ -1393,7 +1562,7 @@ function updateLabels() {
       ui.setLabel('blk' + k, new THREE.Vector3(0, b.mesh.position.y + 3, b.z), txt, 'go', has ? null : () => ui.openStore('tools', t));
     } else ui.setLabel('blk' + k, null, '');
   }
-  ui.setLabel('p3', near(0, END_Z, 20) ? new THREE.Vector3(0, AREAS[LAST].y + 3.2, END_Z) : null, '🌋 Phase 3: Beyond the Summit<br>coming soon', 'lock');
+  ui.setLabel('p3', near(0, END_Z, 20) ? new THREE.Vector3(0, AREAS[LAST].y + 3.2, END_Z) : null, `🌋 Beyond ${AREAS[LAST].name}<br>coming soon`, 'lock');
   for (const st of stations) {
     const L = state.stations[st.def.id] || 0;
     if (!L && near(st.x, st.z, 9)) {
@@ -1427,7 +1596,7 @@ function updateLabels() {
     } else ui.setLabel('shop-' + sh.id, null, '');
   }
   for (const c of queued()) {
-    if (c.st === 'wait') ui.setLabel('cust' + c.id, new THREE.Vector3(c.x, heightAt(c.x, c.z) + 2.5, c.z), `<span class="pat" style="--p:${Math.max(0, c.patience / CUSTOMER.patience)}"></span>`, 'bubble');
+    if (c.st === 'wait') ui.setLabel('cust' + c.id, new THREE.Vector3(c.x, heightAt(c.x, c.z) + 2.5, c.z), `<span class="pat" style="--p:${Math.max(0, c.patience / (CUSTOMER.patience + 8 * SH.billboard.value(shopL('billboard'))))}"></span>`, 'bubble');
   }
   for (const f of folk) {
     if (!state.areas[f.k]) { ui.setLabel('folk-' + f.def.id, null, ''); continue; }
@@ -1441,6 +1610,7 @@ function updateLabels() {
 const ui = createUI({
   state, camera, tool, staff: staffL, toolLock, stationLock, segInfo, permitInfo, pct: areaPct,
   pctSig: () => AREAS.map((_, k) => Math.floor(areaPct(k) * 100)).join(','),
+  upLock,
   shopInfo: () => ({ cap: shopCap(), worth: state.stock.reduce((a, s) => a + s.value * markup(), 0), queue: queued().length }),
   capacity, packWeight, anyAffordable, allowance,
   certInfo,
@@ -1497,7 +1667,7 @@ function updatePlayer(dt) {
   P.moving = mag > 0.05;
   if (P.moving) {
     if (mag > 1) { mx /= mag; mz /= mag; }
-    const sp = tval('boots') * (mag > 1 ? 1 : mag);
+    const sp = tval('boots') * (mag > 1 ? 1 : mag) * wade(dt);
     const ox = P.x, oz = P.z;
     moveBody(P, mx / Math.max(mag, 1e-6) * Math.min(1, mag), mz / Math.max(mag, 1e-6) * Math.min(1, mag), sp * dt);
     if (input.target && Math.hypot(P.x - ox, P.z - oz) < sp * dt * 0.1) input.target = null; // walked into a wall
@@ -1583,12 +1753,16 @@ function updateGuides(dt) {
 }
 
 // ---------------------------------------------------------------- autoplay bot (pacing tests)
-const REQ = [['tool', 'shovel'], ['tool', 'vacuum'], ['station', 'bench'], ['tool', 'digger'], ['tool', 'hazmat'], ['certify', '1'], ['tool', 'magnet'], ['certify', '2']];
+const REQ = [['tool', 'shovel'], ['tool', 'vacuum'], ['station', 'bench'], ['tool', 'digger'], ['tool', 'hazmat'], ['certify', '1'], ['tool', 'magnet'], ['tool', 'jackhammer'], ['tool', 'bulldozer'], ['tool', 'torch'], ['certify', '2']];
 const EXTRA = [
   ['tool', 'carry', 9], ['tool', 'gloves', 6], ['tool', 'boots', 5], ['seg', ''], ['station', 'crusher', 2], ['station', 'kiln', 3],
   ['staff', 'cashier', 3], ['shop', 'shelves', 5], ['shop', 'display', 4], ['shop', 'ads', 4], ['station', 'bench', 4], ['station', 'forge', 3],
   ['station', 'shredder', 2], ['speed', '', 4], ['tool', 'shovel', 4], ['tool', 'vacuum', 4], ['tool', 'digger', 4], ['tool', 'hazmat', 3], ['staff', 'hand', 2],
   ['tool', 'magnet', 4], ['station', 'forge', 5], ['station', 'bench', 5], ['shop', 'shelves', 7], ['shop', 'display', 6], ['staff', 'cashier', 5], ['speed', '', 7],
+  // Phase 3
+  ['tool', 'carry', 14], ['tool', 'reach', 4], ['tool', 'multigrab', 4], ['tool', 'drone', 3], ['staff', 'hauler', 2], ['staff', 'sorter', 3], ['staff', 'foreman', 2],
+  ['shop', 'warehouse', 3], ['shop', 'billboard', 2], ['shop', 'vip', 3], ['tool', 'jackhammer', 4], ['tool', 'bulldozer', 4], ['tool', 'torch', 3],
+  ['tool', 'vacuum', 8], ['tool', 'magnet', 6], ['staff', 'hand', 4], ['station', 'forge', 8], ['station', 'bench', 8], ['speed', '', 10],
 ];
 const BOT_WEIGHT = { 'station:bench': 0.25, 'station:forge': 0.35, 'station:kiln': 0.5, 'staff:cashier': 0.5, 'station:shredder': 0.6, 'tool:carry': 0.7, 'seg:': 0.4 };
 const level = (a, i) => a === 'tool' ? tool(i) : a === 'station' ? (state.stations[i] || 0) : a === 'shop' ? shopL(i) : a === 'staff' ? staffL(i) : a === 'speed' ? state.beltSpeed : 0;
@@ -1601,6 +1775,7 @@ function botBuy() {
     if (a === 'tool' && i === 'digger' && !(state.areas[1] && areaPct(1) > 0.35)) break;
     if (a === 'tool' && i === 'hazmat' && !state.areas[2]) break;
     if (a === 'tool' && i === 'magnet' && !state.areas[3]) break;
+    if (a === 'tool' && i === 'jackhammer' && !(state.areas[3] && areaPct(3) > 0.6)) break;
     let p = priceOf(a, i);
     if (p == null) break;
     R = [a, i, p]; break;
@@ -1638,7 +1813,7 @@ function botThink(dt) {
         bot.tgt = nearestWorkable(P.x, P.z, o => !(bot.black.get(o) > now) && !(o.kind === 'blocker' && !tool(needTool(o)) && other));
         bot.stuck = 0;
       }
-      if (bot.tgt) { tx = bot.tgt.x; tz = bot.tgt.kind === 'blocker' ? bot.tgt.z + 1.6 : bot.tgt.z; if (distTo(bot.tgt) < REACH * 0.8) { tx = null; } }
+      if (bot.tgt) { tx = bot.tgt.x; tz = bot.tgt.kind === 'blocker' ? bot.tgt.z + 1.6 : bot.tgt.z; if (distTo(bot.tgt) < reach() * 0.8) { tx = null; } }
       else if (state.pack.length) { const dp = dropPointNear(P.z); tx = dp.x; tz = P.z < beltEnd() - 2 ? hopper.position.z : dp.z; }
       else { const sh = openShops()[0] || shops[0]; tx = sh.serve.x; tz = sh.serve.z; } // nothing to do: go mind the shop
     }
@@ -1673,6 +1848,7 @@ function step(dt) {
   updatePlayer(dt);
   updateWork(dt);
   updateVacuum(dt);
+  updateDrone(dt);
   updateHopper(dt);
   updateBelt(dt);
   updateStations(dt);
@@ -1688,6 +1864,7 @@ let uiT = 0, lastFrame = performance.now(), camY = P.y;
 const camTarget = new THREE.Vector3();
 function render(dt) {
   animatePlayer(dt);
+  cullObjs(dt);
   updateGuides(dt);
   updateCleats(dt);
   updateParticles(dt);
@@ -1697,7 +1874,7 @@ function render(dt) {
   camera.position.lerp(new THREE.Vector3(P.x + CAM_OFFSET.x, camY + CAM_OFFSET.y, P.z + CAM_OFFSET.z), Math.min(1, dt * 6));
   camera.lookAt(camera.position.x - CAM_OFFSET.x, camera.position.y - CAM_OFFSET.y + 0.5, camera.position.z - CAM_OFFSET.z);
   sun.position.set(P.x + SUN_OFFSET.x, camY + SUN_OFFSET.y, P.z + SUN_OFFSET.z); sun.target.position.set(P.x, camY, P.z);
-  reachRing.position.set(P.x, P.y + 0.03, P.z); reachRing.scale.setScalar(REACH + 0.35);
+  reachRing.position.set(P.x, P.y + 0.03, P.z); reachRing.scale.setScalar(reach() + 0.35);
   const vr = vacuumRadius(tool('vacuum')); vacRing.visible = vr > 0; if (vr) { vacRing.position.set(P.x, P.y + 0.035, P.z); vacRing.scale.setScalar(vr); }
   const mr = magnetRadius(tool('magnet')); magRing.visible = mr > 0; if (mr) { magRing.position.set(P.x, P.y + 0.04, P.z); magRing.scale.setScalar(mr); }
   if (tapT < 1) { tapT += dt * 2; tapMarker.material.opacity = 0.8 * (1 - tapT); tapMarker.scale.setScalar(1 + tapT); }
@@ -1743,10 +1920,11 @@ if ('serviceWorker' in navigator && location.protocol === 'https:' && !AUTOPLAY)
 
 // ---------------------------------------------------------------- debug / test hooks
 window.__game = {
-  state, P, objs, blockers, beltItems, customers, hands, stations, shops, folk, AREA_GEN, botLog, milestone: () => milestone,
+  state, P, objs, blockers, beltItems, customers, hands, stations, shops, folk, AREA_GEN, botLog, milestone: () => milestone, renderer,
   buy, priceOf, areaPct, segInfo, permitInfo, step, save, freezeSaves, ui, workRate, openArea, walkable, needTool, tool, capacity, packWeight,
   onBuiltBelt, nearestBeltZ, dropPointNear, talkFolk, sideLots, WAYSIDE, tapAt, reachInfo, segsNeededTo, folkAtTap, input,
   lastTap: () => lastTap,
+  reach, multiGrab, wade, crewStats, shopCap, finishWork, nearbyTargets, syncStaff, arrive, SEG_MAX, beltEnd, segTotal, AREAS, OBJECTS, ITEMS, TOOLS, STAFF, SHOP, cullObjs,
   solidAt: (x, z) => { const [px, pz] = pushOut(x, z, 0, 0); return Math.hypot(px - x, pz - z) > 0.08; },
   give: n => { state.cash += n; ui.refresh(true); },
   teleport: (x, z) => { P.x = x; P.z = z; P.y = heightAt(x, z); camY = P.y; camera.position.set(x + CAM_OFFSET.x, P.y + CAM_OFFSET.y, z + CAM_OFFSET.z); },

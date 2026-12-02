@@ -90,9 +90,9 @@ export function createUI(ctx) {
       ${ctx.staff('cashier') ? '' : '<b>No cashier: stand by the till to serve customers.</b>'}</div>
       <div class="fx">Stock ${state.stock.length}/${info.cap} · worth $${fmt(info.worth)} at shop prices · ${info.queue} waiting</div></div></div>`;
     const sh = SHOP.map(u => { const L = state.shop[u.id] || 0; return lvCard({ key: u.id, icon: u.icon, name: u.name, L, max: u.max, desc: u.desc,
-      cur: u.fmt(u.value(L)), nxt: u.fmt(u.value(L + 1)), price: cost(u, L), act: 'shop', id: u.id }); }).join('');
+      cur: u.fmt(u.value(L)), nxt: u.fmt(u.value(L + 1)), price: cost(u, L), act: 'shop', id: u.id, why: ctx.upLock(u) }); }).join('');
     const sf = STAFF.map(u => { const L = state.staff[u.id] || 0; return lvCard({ key: u.id, icon: u.icon, name: u.name, L, max: u.max, desc: u.desc,
-      cur: u.fmt(u.value(L)), nxt: u.fmt(u.value(L + 1)), price: cost(u, L), act: 'staff', id: u.id }); }).join('');
+      cur: u.fmt(u.value(L)), nxt: u.fmt(u.value(L + 1)), price: cost(u, L), act: 'staff', id: u.id, why: ctx.upLock(u) }); }).join('');
     return head + sh + '<div class="sub">👥 Staff</div>' + sf;
   }
   function permitsTab() {
@@ -104,7 +104,7 @@ export function createUI(ctx) {
       const wall = A.blocker ? (OBJECTS[A.blocker] ? OBJECTS[A.blocker].name : A.blocker) : '';
       const lockWhy = open ? '' : (pi.why || (wall ? `Break the ${wall} to go up (slow by hand, much faster with the right tool).` : 'Locked'));
       return `<div class="card permit" data-card="permit-${k}">
-        <div class="ic">${['🏜️', '⛰️', '🏔️', '🗻'][k] || '⛰️'}</div><div class="info">
+        <div class="ic">${['🏜️', '⛰️', '🏔️', '🗻', '🚫', '🏚️', '⚖️'][k] || '⛰️'}</div><div class="info">
         <div class="nm">Area ${k + 1}: ${A.name} <span class="lv">${open ? Math.round(p * 100) + '% cleared' : 'locked'}</span></div>
         ${bar}<div class="ds">${open ? (ph ? `${ph.name} can be certified at ${Math.round(ph.clear * 100)}% cleared (optional bond).` : 'Open. Everything you clear here still counts.') : '🔒 ' + lockWhy}</div>
         ${open ? `<div class="fx">${pi.counts}</div>` : ''}</div>
@@ -122,8 +122,8 @@ export function createUI(ctx) {
       out += areaCard(k);
       const ph = PHASES.find(P => P.area === k); if (ph) out += certCard(ph);
     }
-    const next = `<div class="card locked"><div class="ic">🌋</div><div class="info"><div class="nm">Phase 3: Beyond the Summit</div>
-      <div class="ds">The junk keeps going: the council is still surveying what lies past the Summit. Coming in a future update.</div></div></div>`;
+    const next = `<div class="card locked"><div class="ic">🌋</div><div class="info"><div class="nm">Beyond ${AREAS[AREAS.length - 1].name}</div>
+      <div class="ds">The junk keeps going: the council is still surveying what lies past ${AREAS[AREAS.length - 1].name}. Coming in a future update.</div></div></div>`;
     const stats = `<div class="stats">Earned $${fmt(state.totalEarned)} · picked ${fmt(state.stats.picked)} · crafted ${fmt(state.stats.crafted)} · served ${fmt(state.stats.served)}
       <br><button data-act="reset" data-id="" class="link">Reset progress</button></div>`;
     return out + next + stats;

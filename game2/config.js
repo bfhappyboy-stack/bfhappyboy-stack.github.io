@@ -3,7 +3,7 @@
 // The yard climbs NORTH: each area is a terrace higher than the one before.
 
 export const SAVE_KEY = 'junkyard-yard-v1';
-export const SAVE_VERSION = 3;
+export const SAVE_VERSION = 4;
 
 // ---- Loose items (things you carry) ---------------------------------------------------
 // value $, weight (pack units), mat = crafting-station input, find = valuable (goes to your shop)
@@ -43,6 +43,21 @@ export const ITEMS = {
   trophy:   { name: 'Gold Trophy',    value: 5000, w: 2, emoji: '🏆', find: true },
   safe:     { name: 'Old Safe',       value: 8000, w: 4, emoji: '🔐', find: true },
   meteorite:{ name: 'Meteorite',      value: 12000, w: 3, emoji: '☄️', find: true },
+  // Phase 3: the three crackdown areas above the Summit (dense, heavy, overwhelming)
+  rubble:   { name: 'Rubble Sack',    value: 18,   w: 2, emoji: '🪨' },
+  medwaste: { name: 'Clinic Scrap',   value: 26,   w: 1, emoji: '💉' },
+  glasspane:{ name: 'Glass Panes',    value: 60,   w: 2, emoji: '🪟', mat: 'glass' },
+  printer:  { name: 'Office Printer', value: 85,   w: 2, emoji: '🖨️', mat: 'elec' },
+  cylinder: { name: 'Gas Cylinder',   value: 95,   w: 3, emoji: '🧯', mat: 'metal' },
+  trucktyre:{ name: 'Truck Tyre',     value: 80,   w: 4, emoji: '🛞', mat: 'rubber' },
+  washer:   { name: 'Washing Machine',value: 150,  w: 4, emoji: '🫧', mat: 'elec' },
+  chain:    { name: 'Anchor Chain',   value: 240,  w: 5, emoji: '⛓️', mat: 'metal' },
+  vending:  { name: 'Vending Machine',value: 380,  w: 6, emoji: '🥤', mat: 'elec' },
+  generator:{ name: 'Diesel Generator', value: 460, w: 6, emoji: '🏭', mat: 'metal' },
+  jukebox:  { name: 'Vintage Jukebox', value: 18000, w: 4, emoji: '🎶', find: true },
+  keys:     { name: "Warden's Gold Keys", value: 25000, w: 1, emoji: '🗝️', find: true },
+  statue:   { name: 'Bronze Statue',  value: 35000, w: 4, emoji: '🗽', find: true },
+  jewel:    { name: 'Lost Crown Jewel', value: 60000, w: 1, emoji: '💎', find: true },
 };
 
 // ---- Yard objects (things you work on) ---------------------------------------------------
@@ -66,6 +81,17 @@ export const OBJECTS = {
   beams:   { name: 'Steel Beam Stack', tool: 'magnet', work: 18,  emoji: '🏗️', solid: 1.2 },
   crane:   { name: 'Fallen Crane',     tool: 'digger', work: 55,  emoji: '🏗️', blocker: true, handWork: 540,
     yields: ['beam', 'beam', 'scrap', 'scrap', 'motor', 'copper', 'copper', 'engine'] },
+  // Phase 3 (areas 5-7). New heavy kinds and the three walls. Hand-digging a wall is possible but punishing.
+  slab:    { name: 'Concrete Slab',    tool: 'jackhammer', work: 9,  emoji: '🧱', solid: 1.1 },
+  heap:    { name: 'Packed Junk Heap', tool: 'bulldozer',  work: 14, emoji: '🗑️', solid: 1.5 },
+  hulk:    { name: 'Scrapped Bus',     tool: 'torch',      work: 24, emoji: '🚌', solid: 2.0 },
+  // handFloor: Gloves can only speed bare-hand work on these walls down to this factor (they stay slow by hand)
+  barrier: { name: 'Quarantine Barrier', tool: 'jackhammer', work: 70,  emoji: '🚫', blocker: true, handWork: 1080, handFloor: 0.6,
+    yields: ['rubble', 'rubble', 'rubble', 'rubble', 'cylinder', 'cylinder', 'printer', 'medwaste', 'medwaste', 'washer', 'chain', 'copper'] },
+  landslide: { name: 'Junk Landslide', tool: 'bulldozer',  work: 90,  emoji: '🌋', blocker: true, handWork: 1500, handFloor: 0.6,
+    yields: ['rubble', 'rubble', 'rubble', 'washer', 'washer', 'vending', 'generator', 'chain', 'cylinder', 'trucktyre', 'server', 'motor'] },
+  barricade: { name: 'Scrap Barricade', tool: 'torch',     work: 110, emoji: '⛓️', blocker: true, handWork: 2100, handFloor: 0.6,
+    yields: ['chain', 'chain', 'generator', 'generator', 'vending', 'transformer', 'beam', 'beam', 'motor', 'cylinder', 'rubble', 'rubble'] },
 };
 
 // ---- The three Phase 1 areas -------------------------------------------------------------
@@ -128,6 +154,57 @@ export const AREAS = [
       finds: [['trophy', 'container'], ['safe', 'container'], ['meteorite', 'mound']],
     },
   },
+  // ---- Phase 3: three crackdown areas above the Summit. Each is bigger than the last and far denser:
+  // loose junk is packed into piles (overlapping, stacked), lots of it is heavy, and the big kinds need new tools.
+  {
+    id: 'quarantine', name: 'The Quarantine Tip', y: 15, x0: -33, x1: 33, z0: -276, z1: -212,
+    ground: 0x9fa58f, ground2: 0x8a8f78, cliff: 0x5b6150, mound: 0x4e5446,
+    permit: 0, needClear: 0, blocker: 'barrier', allowance: 6, phase: 3,
+    gen: {
+      dense: { piles: 30, pileR: 2.4, spacing: 0.5, stack: 0.5, mult: 1.35 },
+      loose: [['rubble', 170], ['medwaste', 100], ['bag', 60], ['can', 60], ['bottle', 50], ['glasspane', 34], ['printer', 34],
+        ['cylinder', 30], ['trucktyre', 22], ['washer', 22], ['laptop', 16], ['server', 10], ['motor', 10]],
+      mounds: 30, moundPool: ['medwaste', 'rubble', 'printer', 'cylinder', 'laptop', 'radio'], moundYield: 3,
+      litter: 30, litterYield: 3, litterBonus: ['medwaste', 'printer', 'can'],
+      heavy: [['slab', 26, ['rubble', 'rubble', 'rubble', 'cylinder']], ['container', 10, ['server', 'washer', 'aircon', 'motor']],
+        ['wreck', 6, ['engine', 'battery', 'wheel', 'trucktyre', 'scrap']], ['bale', 10, ['scrap', 'copper', 'can', 'rubble']]],
+      barrels: 30,
+      finds: [['jukebox', 'slab'], ['keys', 'mound']],
+    },
+  },
+  {
+    id: 'condemned', name: 'The Condemned Heights', y: 21, x0: -38, x1: 38, z0: -356, z1: -282,
+    ground: 0x8f8a80, ground2: 0x7b766c, cliff: 0x4f4b46, mound: 0x45413c,
+    permit: 0, needClear: 0, blocker: 'landslide', allowance: 9, phase: 3,
+    gen: {
+      dense: { piles: 44, pileR: 2.6, spacing: 0.46, stack: 0.6, mult: 1.4 },
+      loose: [['rubble', 300], ['medwaste', 90], ['bag', 110], ['can', 80], ['bottle', 60], ['glasspane', 40], ['printer', 40],
+        ['cylinder', 45], ['trucktyre', 35], ['washer', 40], ['chain', 26], ['vending', 18], ['generator', 14], ['server', 14], ['copper', 20]],
+      mounds: 36, moundPool: ['rubble', 'printer', 'cylinder', 'copper', 'washer', 'laptop'], moundYield: 3,
+      litter: 36, litterYield: 3, litterBonus: ['medwaste', 'printer', 'laptop'],
+      heavy: [['heap', 46, ['rubble', 'rubble', 'washer', 'printer', 'cylinder', 'chain']], ['slab', 24, ['rubble', 'rubble', 'rubble', 'cylinder']],
+        ['container', 14, ['server', 'washer', 'vending', 'motor']], ['beams', 10, ['beam', 'beam', 'chain']]],
+      barrels: 34,
+      finds: [['statue', 'heap'], ['keys', 'container']],
+    },
+  },
+  {
+    id: 'contempt', name: 'Contempt Peak', y: 28, x0: -44, x1: 44, z0: -446, z1: -362,
+    ground: 0x7d7a84, ground2: 0x6a6772, cliff: 0x403d48, mound: 0x37343e,
+    permit: 0, needClear: 0, blocker: 'barricade', allowance: 14, phase: 3,
+    gen: {
+      dense: { piles: 60, pileR: 2.8, spacing: 0.42, stack: 0.7, mult: 1.45 },
+      loose: [['rubble', 420], ['bag', 170], ['can', 120], ['medwaste', 110], ['bottle', 70], ['glasspane', 50], ['printer', 50],
+        ['cylinder', 60], ['trucktyre', 45], ['washer', 50], ['chain', 40], ['vending', 30], ['generator', 26], ['transformer', 14], ['server', 16], ['motor', 16]],
+      mounds: 40, moundPool: ['rubble', 'cylinder', 'copper', 'washer', 'motor', 'server'], moundYield: 3,
+      litter: 40, litterYield: 3, litterBonus: ['medwaste', 'printer', 'laptop'],
+      heavy: [['hulk', 26, ['generator', 'vending', 'chain', 'washer', 'trucktyre', 'rubble', 'rubble', 'cylinder']],
+        ['heap', 50, ['rubble', 'rubble', 'washer', 'printer', 'cylinder', 'chain']], ['slab', 26, ['rubble', 'rubble', 'rubble', 'cylinder']],
+        ['container', 14, ['server', 'vending', 'generator', 'transformer']]],
+      barrels: 40,
+      finds: [['jewel', 'hulk'], ['statue', 'heap'], ['jukebox', 'container']],
+    },
+  },
 ];
 // Phase certificates (optional honour). Paying a bond does NOT unlock the next area — the wall does.
 // Beyond the Summit: Phase 3 (roadmap only, not built).
@@ -139,14 +216,16 @@ export const PHASES = [
 ];
 // Historical cash permit prices, used only to refund v1/v2 saves that already paid them.
 export const OLD_PERMIT_PRICES = [0, 600, 2000, 2500];
+export const LAST_V3_AREAS = 4; // areas that existed before save v4 (Phase 3 added three more)
 
 // ---- Tools ------------------------------------------------------------------------------------
 // cost(level) = ceil(base * growth^level), level = currently owned level
-const CARRY = [1, 3, 5, 8, 12, 16, 20, 25, 30, 36];
-const CARRY_NAMES = ['Bare Hands', 'Bucket', 'Sack', 'Wheelbarrow', 'Big Barrow', 'Handcart', 'Trolley', 'Skip Cart', 'Mini Dumper', 'Dumper'];
+const CARRY = [1, 3, 5, 8, 12, 16, 20, 25, 30, 36, 44, 54, 66, 80, 96];
+const CARRY_NAMES = ['Bare Hands', 'Bucket', 'Sack', 'Wheelbarrow', 'Big Barrow', 'Handcart', 'Trolley', 'Skip Cart', 'Mini Dumper', 'Dumper',
+  'Skip Truck', 'Tipper Lorry', 'Roll-off Truck', 'Hook-lift Truck', 'Mega Hauler'];
 export const TOOLS = [
   { id: 'carry', icon: '🪣', name: 'Carrying', desc: 'Carry more junk per trip (heavy items take more space).',
-    base: 12, growth: 2.05, max: 9, value: l => CARRY[l], fmt: v => v + ' space', tier: l => CARRY_NAMES[l] },
+    base: 12, growth: 2.05, max: 14, value: l => CARRY[l], fmt: v => v + ' space', tier: l => CARRY_NAMES[l] },
   { id: 'gloves', icon: '🧤', name: 'Work Gloves', desc: 'Pick things up faster.',
     base: 15, growth: 1.65, max: 12, value: l => Math.pow(0.86, l), fmt: v => '×' + (1 / v).toFixed(2) + ' pick speed' },
   { id: 'boots', icon: '👟', name: 'Work Boots', desc: 'Walk faster.',
@@ -154,16 +233,31 @@ export const TOOLS = [
   { id: 'shovel', icon: '🪏', name: 'Shovel', desc: 'Dig up buried junk mounds. Makes breaking the Trash Wall much faster.',
     base: 150, growth: 1.9, max: 8, value: l => (l ? Math.pow(1.3, l - 1) : 0), fmt: v => (v ? '×' + v.toFixed(2) + ' dig speed' : 'not owned') },
   { id: 'vacuum', icon: '🌀', name: 'Junk Vacuum', desc: 'Suck up litter patches, and pull light junk into your pack.',
-    base: 1000, growth: 1.9, max: 8, value: l => (l ? Math.pow(1.3, l - 1) : 0), fmt: v => (v ? '×' + v.toFixed(2) + ' suction' : 'not owned'),
+    base: 1000, growth: 1.9, max: 12, value: l => (l ? Math.pow(1.3, l - 1) : 0), fmt: v => (v ? '×' + v.toFixed(2) + ' suction' : 'not owned'),
     extra: l => (l ? ' · ' + vacuumRadius(l).toFixed(1) + ' m pull' : '') },
   { id: 'digger', icon: '🚜', name: 'Mini Digger', desc: 'Break car wrecks and compacted bales. Makes the Wreck Pile-up and Fallen Crane much faster.',
     base: 2000, growth: 1.9, max: 6, value: l => (l ? Math.pow(1.35, l - 1) : 0), fmt: v => (v ? '×' + v.toFixed(2) + ' dig power' : 'not owned') },
   { id: 'hazmat', icon: '☣️', name: 'Hazmat Suit', desc: 'Seal toxic barrels safely (the council pays a bounty).',
     base: 8000, growth: 2.2, max: 4, value: l => (l ? Math.pow(1.4, l - 1) : 0), fmt: v => (v ? '×' + v.toFixed(2) + ' sealing speed' : 'not owned') },
   { id: 'magnet', icon: '🧲', name: 'Crane Magnet', desc: 'Lift shipping containers and steel beams, and pull metal junk (any weight) into your pack.',
-    base: 12000, growth: 2.0, max: 6, needArea: 3, value: l => (l ? Math.pow(1.3, l - 1) : 0), fmt: v => (v ? '×' + v.toFixed(2) + ' lift power' : 'not owned'),
+    base: 12000, growth: 2.0, max: 9, needArea: 3, value: l => (l ? Math.pow(1.3, l - 1) : 0), fmt: v => (v ? '×' + v.toFixed(2) + ' lift power' : 'not owned'),
     extra: l => (l ? ' · ' + magnetRadius(l).toFixed(1) + ' m pull' : '') },
+  // ---- Phase 3 pickup upgrades and tools (all need you to reach the Summit or higher)
+  { id: 'reach', icon: '🦾', name: 'Grabber Arm', desc: 'Grab junk (and work objects) from further away.',
+    base: 6000, growth: 1.95, max: 6, needArea: 3, value: l => 1.25 + 0.3 * l, fmt: v => v.toFixed(2) + ' m reach' },
+  { id: 'multigrab', icon: '🤲', name: 'Multi-Grab Rake', desc: 'Every grab also scoops up nearby junk that fits in your pack.',
+    base: 15000, growth: 2.2, max: 5, needArea: 4, value: l => 1 + l, fmt: v => v + ' item' + (v > 1 ? 's' : '') + ' per grab' },
+  { id: 'drone', icon: '🛸', name: 'Auto-Grab Drone', desc: 'Hovers over you and grabs junk (weight ≤ 3) into your pack on its own.',
+    base: 60000, growth: 2.3, max: 5, needArea: 4, value: l => 0.6 * l, fmt: v => (v ? v.toFixed(1) + ' grabs/s' : 'not owned'),
+    extra: l => (l ? ' · ' + droneRadius(l).toFixed(1) + ' m' : '') },
+  { id: 'jackhammer', icon: '🔨', name: 'Jackhammer', desc: 'Break concrete slabs. Makes the Quarantine Barrier much faster.',
+    base: 30000, growth: 1.9, max: 6, needArea: 3, value: l => (l ? Math.pow(1.3, l - 1) : 0), fmt: v => (v ? '×' + v.toFixed(2) + ' breaking' : 'not owned') },
+  { id: 'bulldozer', icon: '🛻', name: 'Bulldozer', desc: 'Shove packed junk heaps apart. Makes the Junk Landslide much faster.',
+    base: 90000, growth: 1.9, max: 6, needArea: 4, value: l => (l ? Math.pow(1.3, l - 1) : 0), fmt: v => (v ? '×' + v.toFixed(2) + ' push' : 'not owned') },
+  { id: 'torch', icon: '⚡', name: 'Plasma Cutter', desc: 'Cut scrapped buses open. Makes the Scrap Barricade much faster.',
+    base: 200000, growth: 1.9, max: 6, needArea: 5, value: l => (l ? Math.pow(1.3, l - 1) : 0), fmt: v => (v ? '×' + v.toFixed(2) + ' cutting' : 'not owned') },
 ];
+export function droneRadius(l) { return l ? 4 + 0.6 * l : 0; }
 export function vacuumRadius(l) { return l ? 2.2 + 0.35 * l : 0; }
 export function magnetRadius(l) { return l ? 2.4 + 0.4 * l : 0; }
 
@@ -173,11 +267,11 @@ export function magnetRadius(l) { return l ? 2.4 + 0.4 * l : 0; }
 export const BELT = {
   depotZ: 19, startEnd: 0, segLen: 5,
   // segment cost: area base * 1.16^(segments already built in that area)
-  segBase: [20, 120, 400, 700], segGrowth: 1.16,
+  segBase: [20, 120, 400, 700, 1200, 2000, 3500], segGrowth: 1.16,
   // Once an area is open, remaining segments needed to reach its *start* (the entrance)
   // are sold as a bundle at this per-segment catch-up rate — cheap enough at typical
   // arrival cash, without making the rest of the belt in that area free.
-  catchup: [0, 35, 70, 140],
+  catchup: [0, 35, 70, 140, 400, 900, 2000],
   speed: { base: 40, growth: 1.8, max: 10, value: l => 1.0 + 0.45 * l },
 };
 // Stations sit on the belt in the hub. Items of a matching material are pulled in, processed,
@@ -202,14 +296,27 @@ export const SHOP = [
     value: l => 20 * Math.pow(0.84, l), fmt: v => '1 every ' + v.toFixed(0) + 's' },
   { id: 'display', icon: '💡', name: 'Fancy Displays', desc: 'Customers pay a bigger markup.', base: 250, growth: 2.0, max: 8,
     value: l => 1.5 + 0.15 * l, fmt: v => '×' + v.toFixed(2) + ' price' },
+  { id: 'warehouse', icon: '🏬', name: 'Back-Room Warehouse', desc: 'Extra stock space behind every shop.', base: 8000, growth: 2.1, max: 5, needArea: 3,
+    value: l => 8 * l, fmt: v => '+' + v + ' slots' },
+  { id: 'billboard', icon: '🪧', name: 'Motorway Billboard', desc: 'One more customer can queue at each till, and they wait longer.', base: 10000, growth: 2.2, max: 4, needArea: 4,
+    value: l => l, fmt: v => '+' + v + ' queue · +' + v * 8 + 's patience' },
+  { id: 'vip', icon: '💎', name: 'VIP Collectors', desc: 'Some customers buy a second item.', base: 20000, growth: 2.3, max: 5, needArea: 4,
+    value: l => 0.1 * l, fmt: v => Math.round(v * 100) + '% buy two' },
 ];
 export const STAFF = [
   { id: 'cashier', icon: '🧑‍💼', name: 'Cashier', desc: 'Serves customers so you do not have to stand at the till.', base: 300, growth: 2.2, max: 6,
     value: l => (l ? 2.4 * Math.pow(0.8, l - 1) : 0), fmt: v => (v ? v.toFixed(1) + 's per sale' : 'not hired') },
   { id: 'hand', icon: '👷', name: 'Yard Hand', desc: 'Picks up light loose junk and drops it on the conveyor.', base: 600, growth: 2.4, max: 4,
     value: l => l, fmt: v => v + ' hands' },
+  { id: 'hauler', icon: '🦺', name: 'Heavy Hauler', desc: 'Like a Yard Hand, but lifts heavy junk (weight ≤ 6) and carries 8.', base: 20000, growth: 2.4, max: 3, needArea: 4,
+    value: l => l, fmt: v => v + ' haulers' },
+  { id: 'sorter', icon: '🧮', name: 'Belt Sorter', desc: 'Sorts raw junk at the depot so it sells for more.', base: 12000, growth: 2.3, max: 5, needArea: 3,
+    value: l => 1 + 0.06 * l, fmt: v => '×' + v.toFixed(2) + ' depot price' },
+  { id: 'foreman', icon: '📋', name: 'Foreman', desc: 'Yard Hands and Haulers walk faster and carry more.', base: 25000, growth: 2.5, max: 4, needArea: 4,
+    value: l => l, fmt: v => '+' + Math.round(v * 20) + '% speed · +' + v + ' carry' },
 ];
 export const HAND = { speed: 2.7, carry: 3, maxW: 3, pickTime: 1.2 };
+export const HAULER = { speed: 2.4, carry: 8, maxW: 6, pickTime: 1.6 };
 export const CUSTOMER = { patience: 30, maxQueue: 3, playerServe: 0.9, speed: 2.4 };
 
 // ---- Side lots: a shop on the RIGHT of every area, wayside folk on the LEFT -----------------
@@ -250,6 +357,24 @@ export const WAYSIDE = [
   { id: 'lila',  k: 3, role: 'hire', hire: 'hand',    name: 'Lila the Runner',   title: 'Summit runner', icon: '🏃',
     shirt: 0x4361ee, legs: 0x264653, hat: 0xf1faee, hair: 0xe9c46a,
     blurb: 'Will join the yard crew and carry light junk to the conveyor. Same prices as 🛒 Shop → Staff.' },
+  { id: 'quinn', k: 4, role: 'buy',  name: 'Quinn the Fumigator', title: 'Quarantine contractor', icon: '🧪',
+    shirt: 0xd8f3dc, legs: 0x2d6a4f, hat: 0x95d5b2, hair: 0x6c584c,
+    rate: 1.2, blurb: 'Buys anything in your pack at ×1.2 depot price, no questions asked.' },
+  { id: 'harlan', k: 4, role: 'hire', hire: 'hauler', name: 'Harlan the Hauler', title: 'Ex-docker', icon: '🦺',
+    shirt: 0xffb703, legs: 0x1d3557, hat: 0x023047, hair: 0x111111,
+    blurb: 'Lifts the heavy stuff your Yard Hands cannot. Same prices as 🛒 Shop → Staff.' },
+  { id: 'morris', k: 5, role: 'craft', name: 'Old Morris the Forger', title: 'Backstreet metalworker', icon: '🔥',
+    shirt: 0x6a040f, legs: 0x343a40, hat: 0x212529, hair: 0xadb5bd,
+    rate: 2.1, blurb: 'Turns matching junk into goods at ×2.1. Your own stations still pay more.' },
+  { id: 'suki', k: 5, role: 'hire', hire: 'sorter', name: 'Suki the Sorter', title: 'Sorting-line wizard', icon: '🧮',
+    shirt: 0x7209b7, legs: 0x264653, hat: 0xf72585, hair: 0x111111,
+    blurb: 'Sorts raw junk at the depot so it sells for more. Same prices as 🛒 Shop → Staff.' },
+  { id: 'vale', k: 6, role: 'pawn', name: 'Warden Vale', title: 'Retired prison warden', icon: '⚖️',
+    shirt: 0x14213d, legs: 0x000000, hat: 0x14213d, hair: 0xadb5bd,
+    rate: 1.3, blurb: 'Pawns a find or shop good at ×1.3 on the spot. A customer at your shop still pays more.' },
+  { id: 'bertha', k: 6, role: 'hire', hire: 'foreman', name: 'Big Bertha the Foreman', title: 'Runs a tight crew', icon: '📋',
+    shirt: 0xe85d04, legs: 0x3d405b, hat: 0xffd60a, hair: 0x9c6644,
+    blurb: 'Makes Yard Hands and Haulers faster and stronger. Same prices as 🛒 Shop → Staff.' },
 ];
 
 // ---- Council allowance / offline -------------------------------------------------------------
