@@ -344,3 +344,12 @@ button { font: inherit; border: 0; cursor: pointer; touch-action: manipulation; 
   86% { opacity: 1; transform: translate(-50%, -50%) scale(1); }
   100% { opacity: 0; transform: translate(-50%, -54%) scale(.96); }
 }
+
+/* 2026-12-06 pm: 🔍 last-bits finder: the area pill turns green and becomes a button (tap = walk to the nearest piece left) */
+#hud .row2 .zone.find { pointer-events: auto; cursor: pointer; background: rgba(35,140,85,.92); box-shadow: 0 0 0 2px #80ed99 inset; animation: findPulse 1.6s ease-in-out infinite; }
+#hud .row2 .zone.find:active { transform: translateY(1px); }
+@keyframes findPulse { 50% { box-shadow: 0 0 0 2px #b7f5c5 inset, 0 0 10px rgba(128,237,153,.7); } }
+#findArrow { position: fixed; left: 0; top: 0; z-index: 5; width: 42px; height: 42px; border-radius: 50%; background: rgba(35,140,85,.92); border: 2px solid #b7f5c5;
+  display: none; place-items: center; pointer-events: none; box-shadow: 0 3px 10px rgba(0,0,0,.25); }
+#findArrow.show { display: grid; }
+#findArrow i { font-style: normal; color: #fff; font-size: 20px; line-height: 1; }
