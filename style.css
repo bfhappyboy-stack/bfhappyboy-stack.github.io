@@ -185,6 +185,10 @@ button { font: inherit; border: 0; cursor: pointer; touch-action: manipulation; 
 .wlabel.go { border-color: #80ed99; }
 .wlabel.lock { background: rgba(157,2,8,.8); }
 .wlabel.small { font-size: 11px; padding: 4px 8px; }
+/* 2026-12-07 eve: wall progress bar + time left */
+.wlabel .wbar { display: block; height: 5px; margin: 4px auto 2px; width: 150px; border-radius: 3px; background: rgba(255,255,255,.18); overflow: hidden; }
+.wlabel .wbar i { display: block; height: 100%; background: linear-gradient(90deg, #80ed99, #ffd60a); border-radius: 3px; transition: width .3s; }
+.wlabel .weta { display: block; font-size: 11px; font-weight: 700; opacity: .9; }
 .wlabel.bubble { background: #fff; padding: 4px; border-radius: 10px; }
 .pat { display: block; width: 34px; height: 6px; border-radius: 4px; background: linear-gradient(90deg, #e63946, #ffd60a, #52b788) 0 0 / calc(34px / max(var(--p), .01)) 100% no-repeat; background-size: 34px 100%; clip-path: inset(0 calc((1 - var(--p)) * 100%) 0 0); }
 #work { position: fixed; left: 0; top: 0; width: 44px; height: 44px; display: none; align-items: center; justify-content: center; pointer-events: none; }
